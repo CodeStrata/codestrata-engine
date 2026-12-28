@@ -1,1 +1,0 @@
-"""MCP interface tests."""

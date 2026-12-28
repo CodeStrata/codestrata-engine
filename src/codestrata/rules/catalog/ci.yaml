@@ -1,0 +1,61 @@
+# GitHub Actions workflows.
+rules:
+  - id: ci.unpinned-action
+    title: Action that can change under a tag
+    category: supply_chain
+    severity: low
+    confidence: high
+    evidence: config
+    controls: [CWE-829, "SSDF:PO.3", "800-53:SR-3"]
+    roles: [config]
+    message: "The action {value} is not fixed to a commit, so its owner can change what runs here."
+    help: Use the full commit SHA, with the version in a comment.
+    settings:
+      - key: '(?:^|\.)uses$'
+        matches: '^[\w.-]+/[\w./-]+@'
+        # Actions of GitHub itself have the same trust as the runner.
+        lacks: '^(?:actions|github)/|@[0-9a-f]{40}$'
+        files: '(?:^|/)\.github/workflows/[^/]+\.ya?ml$|(?:^|/)action\.ya?ml$'
+  - id: ci.script-injection
+    title: Text of a visitor in a CI script
+    category: security
+    severity: high
+    confidence: high
+    evidence: config
+    controls: [CWE-78, "SSDF:PO.5", "800-53:SI-10"]
+    roles: [config]
+    message: This script contains a text that anyone can write, such as the title of an issue.
+    help: Put the text into an environment variable, and use the variable in the script.
+    settings:
+      - key: '(?:^|\.)(?:run|script)$'
+        matches: '\$\{\{[^{}]{0,200}\bgithub\.(?:head_ref|event\.(?:issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|workflow_run)\b[^{}]{0,200}\.(?:title|body|message|ref|label|name|email|head_branch))\b'
+        files: '(?:^|/)\.github/workflows/[^/]+\.ya?ml$|(?:^|/)action\.ya?ml$'
+  - id: ci.untrusted-checkout
+    title: Code of a visitor runs with secrets
+    category: security
+    severity: high
+    confidence: medium
+    evidence: config
+    controls: [CWE-829, "SSDF:PO.5", "800-53:AC-6"]
+    roles: [config]
+    message: A pull_request_target workflow checks out the code of the pull request, which can then use the secrets.
+    help: Use the pull_request event, or do not run anything from the checked-out code.
+    settings:
+      - key: '(?:^|\.)ref$'
+        matches: 'github\.(?:event\.pull_request\.head\.|head_ref)'
+        files: '(?:^|/)\.github/workflows/[^/]+\.ya?ml$'
+        file_has: '\bpull_request_target\b'
+  - id: ci.write-all
+    title: CI token with all rights
+    category: security
+    severity: medium
+    confidence: high
+    evidence: config
+    controls: [CWE-250, "SSDF:PO.5", "800-53:AC-6"]
+    roles: [config]
+    message: The token of this workflow may change everything in the repository.
+    help: List only the rights that the job needs, starting with `contents read`.
+    settings:
+      - key: '(?:^|\.)permissions$'
+        matches: '^write-all$'
+        files: '(?:^|/)\.github/workflows/[^/]+\.ya?ml$'

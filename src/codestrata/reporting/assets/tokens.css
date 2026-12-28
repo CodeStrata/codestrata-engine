@@ -1,0 +1,265 @@
+/**
+ * CodeStrata Visual Design System tokens (2.0.0)
+ * Authority: design-system/source/design.md
+ * SHA-256: 9bee4f0b71508e189c392dbd8724d8140397dfc1db2b98ed691cf2b7b4fe6a7d
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Screen semantics (homepage capture 2026-10-07) */
+  --cs-screen-background: #00120d;
+  --cs-screen-text: #f4f5f0;
+  --cs-print-background: #ffffff;
+  --cs-print-text: #0b3f3f;
+
+  /* Brand primitives (design.md) */
+  --cs-brand-500: #89f537;
+  --cs-brand-800: #376216;
+  --cs-darkgreen-500: #0b3f3f;
+  --cs-mediumgreen-500: #009999;
+  --cs-neutral-100: #ffffff;
+  --cs-neutral-300: #bfbfbf;
+  --cs-neutral-700: #3f3f3f;
+
+  /* Semantic aliases for reports and surfaces */
+  --cs-canvas: var(--cs-screen-background);
+  --cs-paper: #022018;
+  --cs-paper-soft: #001810;
+  --cs-ink: var(--cs-screen-text);
+  --cs-ink-soft: #d4ddda;
+  --cs-muted: #a6b6ab;
+  --cs-muted-strong: #82968a;
+  --cs-line: #274035;
+  --cs-line-strong: #083c2e;
+  --cs-teal: var(--cs-mediumgreen-500);
+  --cs-teal-dark: #007a7a;
+  --cs-teal-soft: #043326;
+  --cs-lime: var(--cs-brand-500);
+  --cs-rust: #e58282;
+  --cs-rust-soft: #541313;
+  --cs-blue: #75ade4;
+  --cs-blue-soft: #0a2f54;
+
+  /* Status (screen) */
+  --cs-status-success: #7dbb80;
+  --cs-status-warning: #f9b066;
+  --cs-status-danger: #e58282;
+  --cs-status-info: #75ade4;
+  --cs-status-neutral: #bfbfbf;
+  --cs-status-unknown: var(--cs-status-neutral);
+
+  /* CodeStrata Light primitives (DS-1; Engine community-v010-sample-report) */
+  --cs-light-canvas: #f6f7f4;
+  --cs-light-card: #ffffff;
+  --cs-light-subtle: #eef2ef;
+  --cs-light-line: #d7e0db;
+  --cs-light-ink: #0b3f3f;
+  --cs-light-ink-soft: #3e574f;
+  --cs-light-muted: #4d635c;
+  --cs-light-link: #0b5f5f;
+  --cs-light-brandbar: var(--cs-darkgreen-500);
+  --cs-light-accent: var(--cs-brand-500);
+  --cs-light-status-success: #1d5c28;
+  --cs-light-status-success-soft: #e7f6df;
+  --cs-light-status-warning: #8a4b12;
+  --cs-light-status-warning-soft: #fff4e8;
+  --cs-light-status-danger: #8f2d2d;
+  --cs-light-status-info: #1d4e89;
+
+  /* The architecture map on light (DS-3): softer than the reports, because it fills the screen. */
+  --cs-light-map-canvas: #eef2ef;
+  --cs-light-map-panel: #f8faf8;
+  --cs-light-map-line: #cfd8d3;
+
+  /* Status (print) */
+  --cs-print-status-success: #103912;
+  --cs-print-status-warning: #623200;
+  --cs-print-status-danger: #541313;
+  --cs-print-status-info: #0a2f54;
+  --cs-print-status-neutral: #3f3f3f;
+
+  /* Architecture map (DS-2). On light, each mark has 3:1 contrast or more, and red, yellow and green 4.5:1. The folders are the grounds by depth. */
+  --cs-map-red: var(--cs-status-danger);
+  --cs-map-yellow: var(--cs-status-warning);
+  --cs-map-green: var(--cs-status-success);
+  --cs-map-blue: var(--cs-status-info);
+  --cs-map-calm: var(--cs-line);
+  --cs-map-unknown: var(--cs-muted-strong);
+  --cs-map-sky: var(--cs-teal);
+  --cs-map-mauve: var(--cs-ink-soft);
+  --cs-map-accent: var(--cs-brand-500);
+  --cs-map-chosen: var(--cs-teal-soft);
+  --cs-map-folder-1: var(--cs-paper);
+  --cs-map-folder-2: var(--cs-paper);
+  --cs-map-folder-3: var(--cs-paper);
+  --cs-map-folder-4: var(--cs-paper);
+  --cs-map-folder-line: var(--cs-line);
+
+  /* Typography */
+  --cs-font-display: "Google Sans Flex", sans-serif;
+  --cs-font-sans: "Google Sans Flex", sans-serif;
+  --cs-font-body: var(--cs-font-sans);
+  --cs-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spacing / radius (design.md) */
+  --cs-space-xs: 4px;
+  --cs-space-s: 8px;
+  --cs-space-m: 12px;
+  --cs-space-l: 16px;
+  --cs-space-xl: 24px;
+  --cs-space-2xl: 32px;
+  --cs-space-3xl: 40px;
+  --cs-radius-s: 8px;
+  --cs-radius-m: 12px;
+  --cs-radius-xl: 20px;
+  --cs-radius-pill: 999px;
+
+  /* Report aliases */
+  --cs-bg: var(--cs-canvas);
+  --cs-bg-2: var(--cs-paper-soft);
+  --cs-surface: var(--cs-paper);
+  --cs-surface-2: var(--cs-paper-soft);
+  --cs-fg: var(--cs-ink);
+  --cs-fg-muted: var(--cs-muted);
+  --cs-accent: var(--cs-brand-500);
+  --cs-accent-fg: var(--cs-darkgreen-500);
+  --cs-border: var(--cs-line);
+  --cs-border-2: var(--cs-line-strong);
+  --cs-focus: var(--cs-teal);
+  --cs-good: var(--cs-status-success);
+  --cs-warn: var(--cs-status-warning);
+  --cs-bad: var(--cs-status-danger);
+  --cs-info: var(--cs-status-info);
+  --cs-link: var(--cs-teal);
+  --cs-mark-bg: var(--cs-canvas);
+  --cs-status-success-soft: color-mix(in srgb, var(--cs-status-success) 18%, transparent);
+  --cs-status-warning-soft: color-mix(in srgb, var(--cs-status-warning) 18%, transparent);
+  --cs-status-danger-soft: color-mix(in srgb, var(--cs-status-danger) 18%, transparent);
+  --cs-status-info-soft: color-mix(in srgb, var(--cs-status-info) 18%, transparent);
+  --bg: var(--cs-bg);
+  --surface: var(--cs-surface);
+  --ink: var(--cs-ink);
+  --muted: var(--cs-muted);
+  --line: var(--cs-line);
+  --teal: var(--cs-teal);
+  --lime: var(--cs-lime);
+  --canvas: var(--cs-canvas);
+}
+
+/* CodeStrata Light theme (DS-1). Opt in with class="cs-theme-light" on <html>. Print still wins below. */
+.cs-theme-light {
+  color-scheme: light;
+  --cs-canvas: var(--cs-light-canvas);
+  --cs-paper: var(--cs-light-card);
+  --cs-paper-soft: var(--cs-light-subtle);
+  --cs-ink: var(--cs-light-ink);
+  --cs-ink-soft: var(--cs-light-ink-soft);
+  --cs-muted: var(--cs-light-muted);
+  --cs-muted-strong: var(--cs-light-ink-soft);
+  --cs-line: var(--cs-light-line);
+  --cs-teal: var(--cs-light-link);
+  --cs-link: var(--cs-light-link);
+  --cs-status-success: var(--cs-light-status-success);
+  --cs-status-warning: var(--cs-light-status-warning);
+  --cs-status-danger: var(--cs-light-status-danger);
+  --cs-status-info: var(--cs-light-status-info);
+  --cs-status-neutral: var(--cs-neutral-700);
+  --cs-status-success-soft: var(--cs-light-status-success-soft);
+  --cs-status-warning-soft: var(--cs-light-status-warning-soft);
+  --cs-accent: var(--cs-light-accent);
+  --cs-accent-fg: var(--cs-darkgreen-500);
+  --cs-mark-bg: var(--cs-light-brandbar);
+  --cs-focus: var(--cs-darkgreen-500);
+  --cs-map-red: #c0282d;
+  --cs-map-yellow: #906200;
+  --cs-map-green: #0a6b52;
+  --cs-map-blue: #1d66c2;
+  --cs-map-calm: #3a86b8;
+  --cs-map-unknown: #76817d;
+  --cs-map-sky: #1f8f9c;
+  --cs-map-mauve: #a0569a;
+  --cs-map-accent: #5a33e8;
+  --cs-map-chosen: var(--cs-light-subtle);
+  /* #0b3f3f at 3.5%, 4.3%, 5.2% and 6% on the canvas of the map. Mixed here, so that tints in tints do not add up. */
+  --cs-map-folder-1: #e6ece9;
+  --cs-map-folder-2: #e4eae7;
+  --cs-map-folder-3: #e2e9e6;
+  --cs-map-folder-4: #e0e7e4;
+  --cs-map-folder-line: #c9d5cf;
+}
+
+@media screen {
+  /* class="cs-theme-light cs-map" on the page of the map. */
+  .cs-theme-light.cs-map {
+    --cs-canvas: var(--cs-light-map-canvas);
+    --cs-paper: var(--cs-light-map-panel);
+    --cs-line: var(--cs-light-map-line);
+  }
+
+  /* A light page with a checked checkbox of class "cs-dark" is dark again, without a script (DS-3). Each value is the one
+     of :root, and a test compares them. */
+  .cs-theme-light:has(.cs-dark:checked) {
+    color-scheme: dark;
+    --cs-canvas: var(--cs-screen-background);
+    --cs-paper: #022018;
+    --cs-paper-soft: #001810;
+    --cs-ink: var(--cs-screen-text);
+    --cs-ink-soft: #d4ddda;
+    --cs-muted: #a6b6ab;
+    --cs-muted-strong: #82968a;
+    --cs-line: #274035;
+    --cs-teal: var(--cs-mediumgreen-500);
+    --cs-link: var(--cs-teal);
+    --cs-status-success: #7dbb80;
+    --cs-status-warning: #f9b066;
+    --cs-status-danger: #e58282;
+    --cs-status-info: #75ade4;
+    --cs-status-neutral: #bfbfbf;
+    --cs-status-success-soft: color-mix(in srgb, var(--cs-status-success) 18%, transparent);
+    --cs-status-warning-soft: color-mix(in srgb, var(--cs-status-warning) 18%, transparent);
+    --cs-accent: var(--cs-brand-500);
+    --cs-accent-fg: var(--cs-darkgreen-500);
+    --cs-mark-bg: var(--cs-canvas);
+    --cs-focus: var(--cs-teal);
+    --cs-map-red: var(--cs-status-danger);
+    --cs-map-yellow: var(--cs-status-warning);
+    --cs-map-green: var(--cs-status-success);
+    --cs-map-blue: var(--cs-status-info);
+    --cs-map-calm: var(--cs-line);
+    --cs-map-unknown: var(--cs-muted-strong);
+    --cs-map-sky: var(--cs-teal);
+    --cs-map-mauve: var(--cs-ink-soft);
+    --cs-map-accent: var(--cs-brand-500);
+    --cs-map-chosen: var(--cs-teal-soft);
+    --cs-map-folder-1: var(--cs-paper);
+    --cs-map-folder-2: var(--cs-paper);
+    --cs-map-folder-3: var(--cs-paper);
+    --cs-map-folder-4: var(--cs-paper);
+    --cs-map-folder-line: var(--cs-line);
+  }
+}
+
+@media print {
+  :root, .cs-theme-light {
+    color-scheme: light;
+    --cs-canvas: var(--cs-print-background);
+    --cs-paper: var(--cs-print-background);
+    --cs-paper-soft: var(--cs-print-background);
+    --cs-ink: var(--cs-print-text);
+    --cs-muted: var(--cs-print-status-neutral);
+    --cs-line: #dfdfdf;
+    --cs-status-success: var(--cs-print-status-success);
+    --cs-status-warning: var(--cs-print-status-warning);
+    --cs-status-danger: var(--cs-print-status-danger);
+    --cs-status-info: var(--cs-print-status-info);
+    --cs-status-neutral: var(--cs-print-status-neutral);
+    --cs-accent: var(--cs-brand-800);
+    --cs-accent-fg: var(--cs-print-background);
+    --cs-mark-bg: var(--cs-print-background);
+    --cs-teal: var(--cs-mediumgreen-500);
+    --cs-link: var(--cs-teal);
+    --cs-status-success-soft: color-mix(in srgb, var(--cs-status-success) 18%, transparent);
+    --cs-status-warning-soft: color-mix(in srgb, var(--cs-status-warning) 18%, transparent);
+  }
+}

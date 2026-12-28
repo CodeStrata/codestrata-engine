@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en" class="cs-theme-light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{ repository.name }}: CodeStrata assessment</title>
+<style>
+{{ tokens }}
+@font-face { font-family: "Google Sans Flex"; src: url(data:font/woff2;base64,{{ sans }}) format("woff2"); font-weight: 100 1000; }
+@font-face { font-family: "IBM Plex Mono"; src: url(data:font/ttf;base64,{{ mono }}) format("truetype"); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--cs-canvas); color: var(--cs-ink); font: 15px/1.5 "Google Sans Flex", system-ui, -apple-system, "Segoe UI", sans-serif; }
+code, .mono { font-family: var(--cs-font-mono); font-size: 0.87em; overflow-wrap: anywhere; }
+header { border-bottom: 1px solid var(--cs-line); }
+header > div, main, footer { max-width: 1120px; margin: 0 auto; padding: var(--cs-space-xl); }
+header > div { display: flex; gap: var(--cs-space-l); align-items: center; }
+header svg { width: 56px; height: 56px; padding: 4px; flex: none; background: var(--cs-mark-bg); border-radius: 10px; }
+header h1 { margin: 0; font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
+header p { margin: 4px 0 0; color: var(--cs-muted); }
+.theme { margin-left: auto; flex: none; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.theme input { margin: 0; accent-color: var(--cs-link); }
+nav { margin-bottom: var(--cs-space-xl); display: flex; flex-wrap: wrap; gap: var(--cs-space-xs) var(--cs-space-l); }
+a { color: var(--cs-link); }
+section { margin-bottom: var(--cs-space-2xl); }
+h2 { font-size: 20px; margin: 0 0 var(--cs-space-xs); }
+h3 { font-size: 15px; margin: var(--cs-space-l) 0 var(--cs-space-xs); }
+.lead { color: var(--cs-muted); margin: 0 0 var(--cs-space-m); max-width: 75ch; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--cs-space-m); margin-bottom: var(--cs-space-xl); }
+.card, .tiles > div { background: var(--cs-paper); border: 1px solid var(--cs-line); border-radius: var(--cs-radius-m); }
+.tiles > div { padding: var(--cs-space-l); }
+.tiles b { display: block; font-size: 28px; line-height: 1.2; }
+.tiles small { color: var(--cs-muted); }
+.card, details { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: var(--cs-space-s) var(--cs-space-m); border-top: 1px solid var(--cs-line); }
+thead th { border-top: 0; color: var(--cs-muted); font-weight: 500; white-space: nowrap; }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tag { display: inline-block; border: 1px solid currentColor; border-radius: var(--cs-radius-pill); padding: 0 8px; font-size: 12px; white-space: nowrap; }
+.critical, .high { color: var(--cs-status-danger); }
+.medium { color: var(--cs-status-warning); }
+.low, .info { color: var(--cs-status-info); }
+.other { color: var(--cs-muted); }
+.notes { padding: var(--cs-space-m) var(--cs-space-l); margin-bottom: var(--cs-space-xl); }
+.notes ul { margin: 4px 0 0; padding-left: 20px; }
+.bands { display: flex; height: 12px; border-radius: var(--cs-radius-pill); overflow: hidden; gap: 2px; margin: var(--cs-space-m) 0 var(--cs-space-s); }
+.bands .red { background: var(--cs-map-red); }
+.bands .yellow { background: var(--cs-map-yellow); }
+.bands .green { background: var(--cs-map-green); }
+details { background: var(--cs-paper); border: 1px solid var(--cs-line); border-radius: var(--cs-radius-s); margin-bottom: var(--cs-space-s); }
+summary { cursor: pointer; padding: var(--cs-space-s) var(--cs-space-m); }
+summary .count { color: var(--cs-muted); }
+summary:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--cs-focus); outline-offset: 2px; }
+details > p { margin: 0; padding: 0 var(--cs-space-m) var(--cs-space-s); color: var(--cs-muted); }
+td:has(> code:only-child) { min-width: 260px; }
+td .mono { color: var(--cs-muted); display: block; }
+footer { color: var(--cs-muted); font-size: 13px; }
+@page { margin: 14mm; }
+@media print {
+  .tiles { grid-template-columns: repeat(4, 1fr); }
+  details::details-content { content-visibility: visible; block-size: auto; }
+  header svg { background: none; padding: 0; }
+  header svg g { fill: var(--cs-brand-800); }
+  nav, .theme { display: none; }
+  body { font-size: 11px; }
+  header > div, main, footer { max-width: none; padding: var(--cs-space-s) 0; }
+  tr, .tiles > div { break-inside: avoid; }
+  .card, details { overflow: visible; }
+  .bands, .bands * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+{% macro severity(name) %}<span class="tag {{ name }}">{{ name }}</span>{% endmacro %}
+{% macro place(path, line=none) %}<code>{{ path }}{% if line %}:{{ line }}{% endif %}</code>{% endmacro %}
+<header><div>{{ logo }}<div>
+<h1>{{ repository.name }}</h1>
+<p>CodeStrata assessment{% if repository.commit %} of commit <code>{{ repository.commit[:12] }}</code>{% endif %}, engine {{ engine.engine_version }}</p>
+</div><label class="theme"><input type="checkbox" class="cs-dark" autocomplete="off"> Dark</label></div></header>
+<main>
+<nav aria-label="Sections"><a href="#next">Fix first</a><a href="#health">Code Health</a><a href="#hotspots">Hotspots</a><a href="#findings">Findings</a><a href="#exceptions">Exceptions</a><a href="#rules">What was checked</a><a href="TOPOLOGY.html">Map</a></nav>
+{% set summary = engine.summary %}
+{% set checked = rules | selectattr("outcome", "equalto", "checked") | list | length %}
+<div class="tiles">
+<div><small>Code Health, 1 to 10</small><b>{{ "unknown" if summary.code_health is none else summary.code_health }}</b><small>average by lines of production code</small></div>
+<div><small>Open findings</small><b>{{ summary.findings | number }}</b><small>{% for name in severities if summary.by_severity[name] %}{{ summary.by_severity[name] | number }} {{ name }}{{ ", " if not loop.last }}{% else %}none{% endfor %}</small></div>
+<div><small>Files read</small><b>{{ coverage.files | number }}</b><small>{{ coverage.by_role.get("prod", 0) | number }} production, {{ coverage.by_role.get("test", 0) | number }} test</small></div>
+<div><small>Rules checked completely</small><b>{{ checked }} of {{ rules | length }}</b><small><a href="#rules">the others, and why</a></small></div>
+</div>
+{% if limits %}
+<div class="card notes"><b>Limits of this result</b><ul>
+{% for limit in limits %}<li>{{ limit }}</li>
+{% endfor %}</ul></div>
+{% endif %}
+
+<section id="next"><h2>Fix first</h2>
+<p class="lead">Ranked by gain and by how often the file changes, divided by the effort. The effort is an estimate.{% if tasks > max_tasks %} These are the first {{ max_tasks }} of {{ tasks | number }} tasks.{% endif %}</p>
+{% if next %}<div class="card"><table><thead><tr><th class="n">#</th><th>Where</th><th>What</th><th>Severity</th><th class="n">Findings</th><th>Effort</th></tr></thead><tbody>
+{% for task in next[:max_tasks] %}<tr><td class="n">{{ loop.index }}</td><td>{{ place(task.path, task.line) }}</td><td>{{ task.message }}</td><td>{{ severity(task.severity) }}</td><td class="n">{{ task.findings | length }}</td><td>{{ task.effort }}</td></tr>
+{% endfor %}</tbody></table></div>{% else %}<p>There is nothing to fix in what was checked.</p>{% endif %}
+</section>
+
+<section id="health"><h2>Code Health</h2>
+{% set bands = health.prod.files %}{% set scored = bands.values() | sum %}
+{% if scored %}
+<p class="lead">{{ bands.red | number }} files need work (below 6), {{ bands.yellow | number }} have some problems, and {{ bands.green | number }} are healthy (from 9.5). The weights are a judgement and not a measurement.</p>
+<div class="bands" aria-hidden="true">{% for name in ["red", "yellow", "green"] if bands[name] %}<span class="{{ name }}" style="flex-grow: {{ bands[name] }}"></span>{% endfor %}</div>
+{% if health.worst %}<div class="card"><table><thead><tr><th>Lowest scores</th><th class="n">Score</th><th>Points taken away</th></tr></thead><tbody>
+{% for file in health.worst[:max_rows] %}<tr><td>{{ place(file.path) }}</td><td class="n">{{ file.score }}</td><td>{% for name, points in file.reasons.items() | sort(attribute="1", reverse=true) %}{{ name | words }} {{ points }}{{ ", " if not loop.last }}{% endfor %}</td></tr>
+{% endfor %}</tbody></table></div>{% endif %}
+{% else %}<p>No production code in a supported language was found, so there is no score.</p>{% endif %}
+</section>
+
+<section id="hotspots"><h2>Hotspots</h2>
+<p class="lead">Complicated code that changed often in the 12 months before this commit. Work here pays off first.</p>
+{% for title, items in [("Files", hotspots.files), ("Functions", hotspots.functions)] %}
+{% if items %}<h3>{{ title }}</h3><div class="card"><table><thead><tr><th>Where</th><th class="n">Paths through the code</th><th class="n">Changed lines</th><th class="n">Health of the file</th></tr></thead><tbody>
+{% for item in items[:max_rows] %}<tr><td>{{ place(item.id) }}</td><td class="n">{{ item.complexity | number }}</td><td class="n">{{ item.changed_lines | number }}</td><td class="n">{{ "unknown" if item.health is none else item.health }}</td></tr>
+{% endfor %}</tbody></table></div>{% endif %}
+{% endfor %}
+{% if not hotspots.files and not hotspots.functions %}<p>None are known.</p>{% endif %}
+</section>
+
+<section id="findings"><h2>Findings</h2>
+<p class="lead">By rule, the most severe first, with at most {{ max_places }} places each. All of them are in <code>assessment.json</code>. Credentials are masked.</p>
+{% for group in groups %}
+<details{{ " open" if loop.first }}><summary>{{ severity(group.severity) }} <b>{{ group.title }}</b> <span class="count">{{ group.findings | length | number }} &middot; {{ "from " ~ group.tool if group.tool else group.id }}</span></summary>
+{% if group.help or group.controls %}<p>{{ group.help }}{% if group.controls %} Evidence for {{ group.controls | join(", ") }}.{% endif %}</p>{% endif %}
+<table><tbody>
+{% for finding in group.findings[:max_places] %}<tr><td>{{ place(finding.path, finding.line_start) }}</td><td>{{ finding.message }}{% if finding.evidence_masked %}<span class="mono">{{ finding.evidence_masked }}</span>{% endif %}</td><td class="n">{% if finding.status != "open" %}<span class="tag other">{{ finding.status | words }}</span>{% endif %}</td></tr>
+{% endfor %}
+{% if group.findings | length > max_places %}<tr><td colspan="3">{{ (group.findings | length - max_places) | number }} more in <code>assessment.json</code></td></tr>{% endif %}
+</tbody></table></details>
+{% else %}<p>Nothing was found in what was checked.</p>
+{% endfor %}
+{% if more_groups %}<p>{{ more_groups | number }} more rules have findings in <code>assessment.json</code>.</p>{% endif %}
+{% if dead_code.candidates %}<h3>Dead code</h3><p>No certain use was found for {{ dead_code.candidates | number }} symbols. {{ dead_code.safe_to_delete | number }} of them {{ "is" if dead_code.safe_to_delete == 1 else "are" }} safe to delete. For the others there is a doubt, such as a link that is not certain, so a person must look.</p>{% endif %}
+{% if sarif %}<h3>Results of other tools</h3><p>{{ sarif.findings | number }} results were imported, {{ sarif.stale | number }} of them stale.{% if sarif.skipped %} Left out: {% for reason, count in sarif.skipped.items() %}{{ count | number }} ({{ reason }}){{ ", " if not loop.last }}{% endfor %}.{% endif %}</p>{% endif %}
+</section>
+
+<section id="exceptions"><h2>Exceptions</h2>
+<p class="lead">Only a person can approve one, in <code>.codestrata/exceptions.yaml</code>, and each one ends on a date. A comment in code or a text in a pull request has no effect.</p>
+{% if exceptions.entries %}<div class="card"><table><thead><tr><th>Exception</th><th>Status</th><th>Reason</th><th>Approved by</th><th>Until</th></tr></thead><tbody>
+{% for item in exceptions.entries %}<tr><td><code>{{ item.id }}</code>{% if item.path %}<span class="mono">{{ item.rule_id }} in {{ item.path }}</span>{% endif %}{% if item.id in exceptions.unused %}<span class="mono">this run has no such finding: it was fixed, its code changed, or its tool was not imported</span>{% endif %}</td><td>{{ item.status }}</td><td>{{ item.reason | words }}: {{ item.rationale }}</td><td>{{ item.approver or "" }}</td><td class="n">{{ item.expires_at | date }}</td></tr>
+{% endfor %}</tbody></table></div>{% else %}<p>There are none.</p>{% endif %}
+</section>
+
+<section id="rules"><h2>What was checked</h2>
+<p class="lead">A rule without findings says something only when it was checked.</p>
+<div class="card"><table><thead><tr><th>Rule</th><th>Outcome</th><th class="n">Findings</th><th>Labels</th></tr></thead><tbody>
+{% for rule in rules %}<tr><td>{{ rule.title }}<span class="mono">{{ rule.id }}</span></td><td>{{ rule.outcome | words }}{% if rule.reason %}<span class="mono">{{ rule.reason }}</span>{% endif %}</td><td class="n">{{ rule.findings | number }}</td><td>{{ rule.controls | join(", ") }}</td></tr>
+{% endfor %}</tbody></table></div>
+</section>
+</main>
+<footer>Made without a network and without AI from the code of this repository. The labels, such as SSDF or 800-53, say which control a finding is evidence for. This report is no certificate and no proof of compliance.</footer>
+</body>
+</html>

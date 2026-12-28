@@ -1,1 +1,0 @@
-"""Test assessment application tests."""

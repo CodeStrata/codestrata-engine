@@ -1,0 +1,142 @@
+# Configuration files. The nine rules with the ids of v0.3.1 keep their meaning.
+rules:
+  - id: security.private-key-material
+    title: Private key in the repository
+    category: security
+    severity: high
+    test_severity: low
+    confidence: high
+    evidence: config
+    controls: [CWE-321, "SSDF:PS.1", "800-53:IA-5"]
+    roles: [prod, config, doc]
+    is_secret: true
+    message: This file holds a private key.
+    help: Remove the key, replace it wherever it was used, and load it from a secret store.
+    text:
+      - line: '-----BEGIN (?:[A-Z]{1,12} ){0,3}PRIVATE KEY(?: BLOCK)?-----\s*$'
+        next_line: '^[\s"''>#*]*(?:[A-Za-z0-9+/=]{20,}|Proc-Type|DEK-Info|Version|Comment|$)'
+      - line: '-----BEGIN (?:[A-Z]{1,12} ){0,3}PRIVATE KEY(?: BLOCK)?-----(?:\\r)?(?:\\n|\s)[A-Za-z0-9+/]{16}'
+      - line: '-----BEGIN (?:[A-Z]{1,12} ){0,3}PRIVATE KEY(?: BLOCK)?-----(?:\\r)?(?:\\n)?["''`][\s+,.\\]{0,20}$'
+        next_line: '^[\s+.]{0,99}["''`][A-Za-z0-9+/=]{20}'
+
+  - id: security.provider-token
+    title: Access token of a known service
+    category: security
+    severity: high
+    test_severity: medium
+    confidence: high
+    evidence: config
+    controls: [CWE-798, "SSDF:PS.1", "800-53:IA-5"]
+    roles: [prod, config, doc]
+    is_secret: true
+    message: This line holds an access token in the format of a known service.
+    help: Revoke the token at the service, and load a new one from a secret store or the environment.
+    text:
+      - line: '(?<![A-Za-z0-9])(?:(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,}|npm_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_-]{20,}|xox[abpr]-[A-Za-z0-9-]{20,}|[sr]k_live_[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{30,}|sk-(?:proj-)?[A-Za-z0-9_-]{40,}|AIza[A-Za-z0-9_-]{35})(?![A-Za-z0-9])'
+        lacks: '(?i)example|(.)\1{7}|1234567890|abcdefgh'
+
+  - id: security.credential-literal
+    title: Credential in a configuration file
+    category: security
+    severity: high
+    confidence: medium
+    evidence: config
+    controls: [CWE-798, "SSDF:PS.1", "800-53:IA-5"]
+    roles: [config]
+    is_secret: true
+    yields_to: [security.provider-token, security.private-key-material]
+    message: The setting {key} holds a credential.
+    help: Replace the credential, and read the new one from a secret store or the environment.
+    settings:
+      - family: secret
+        value: [literal]
+
+  - id: security.placeholder-credential
+    title: Placeholder where a credential belongs
+    category: security
+    severity: low
+    confidence: medium
+    evidence: config
+    controls: [CWE-1392, "SSDF:PW.9"]
+    roles: [config]
+    is_secret: true
+    message: The setting {key} has a placeholder that can end up as a real password.
+    help: Leave the value out, so that a start without a real credential fails.
+    settings:
+      - family: secret
+        value: [placeholder]
+
+  - id: security.tls-verification-disabled
+    title: Certificates are not checked
+    category: security
+    severity: high
+    confidence: medium
+    evidence: config
+    controls: [CWE-295, "SSDF:PW.9", "800-53:SC-8"]
+    roles: [config]
+    message: The setting {key} is {value}, which switches off the check of certificates.
+    help: Remove the setting. For a private certificate authority, add its certificate instead.
+    settings:
+      - family: tls_verification
+        value: ["false"]
+      - family: tls_bypass
+        value: ["true"]
+      - key: '(?i)NODE_TLS_REJECT_UNAUTHORIZED$'
+        value: ["false"]
+
+  - id: security.hostname-verification-disabled
+    title: Host names are not checked
+    category: security
+    severity: high
+    confidence: medium
+    evidence: config
+    controls: [CWE-297, "SSDF:PW.9", "800-53:SC-8"]
+    roles: [config]
+    message: The setting {key} is {value}, so any valid certificate is accepted for any host.
+    help: Remove the setting, and use certificates that name the host.
+    settings:
+      - family: hostname_verification
+        value: ["false"]
+
+  - id: security.authentication-disabled
+    title: Authentication is off
+    category: security
+    severity: high
+    confidence: medium
+    evidence: config
+    controls: [CWE-306, "SSDF:PW.9", "800-53:IA-2"]
+    roles: [config]
+    message: The setting {key} is {value}, which switches off authentication.
+    help: Switch authentication on, or limit this file to an environment without real data.
+    settings:
+      - family: authentication
+        value: ["false"]
+
+  - id: security.permissive-cors-origin
+    title: Every website may call this service
+    category: security
+    severity: medium
+    confidence: medium
+    evidence: config
+    controls: [CWE-942, "SSDF:PW.9"]
+    roles: [config]
+    message: The setting {key} allows every origin.
+    help: List the websites that need access.
+    settings:
+      - family: cors_origin
+        value: [wildcard]
+
+  - id: security.debug-enabled
+    title: Debug mode is on
+    category: security
+    severity: medium
+    confidence: low
+    evidence: config
+    controls: [CWE-489, "SSDF:PW.9"]
+    roles: [config]
+    message: The setting {key} is on. In production, debug mode shows internals to visitors.
+    help: Switch it off here, and on only in a file for local development.
+    settings:
+      - family: debug
+        value: ["true"]
+        files: '^(?!.*(?i:local|dev|debug|\.vscode|\.idea)).*$'

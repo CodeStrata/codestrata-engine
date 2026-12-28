@@ -19,7 +19,8 @@ htmlcov/
 venv/
 
 # Local runtime / assessment state
-.codestrata/
+.codestrata/*
+!.codestrata/exceptions.yaml
 *.sqlite
 *.db
 

@@ -1,11 +1,54 @@
 CodeStrata
 Copyright (c) 2026 Satish Nampally
 
-This product is licensed under the MIT License. See the LICENSE file for the
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU Affero General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later version.
+It is distributed WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the LICENSE file for the
 full license text.
+
+As an additional permission under section 7 of that license, the generated files
+TOPOLOGY.html, report.html, assessment.json, assessment.sarif and topology.json may be
+shared and hosted without its conditions, also when a modified engine wrote them. The exact terms are in the CodeStrata Report
+Output Exception at the end of the LICENSE file. The notices below still apply to them.
+
+A commercial license is available for those who cannot use the AGPL, see README.md.
+Versions up to 0.3.1 were released under the MIT License and stay under it.
 
 This distribution is the CodeStrata Community Edition open-source package.
 
 Third-party dependencies are distributed under their own licenses as declared
 by those projects (see the install environment / lockfiles for the versions
 you use).
+
+The distribution contains third-party material:
+
+1. Parts of D3 (d3-hierarchy, d3-zoom, d3-selection, d3-interpolate, d3-dispatch, d3-drag and
+   d3-color) in src/codestrata/reporting/assets/d3-subset.js, and in every TOPOLOGY.html
+
+   Copyright 2010-2026 Mike Bostock
+
+   Permission to use, copy, modify, and/or distribute this software for any purpose
+   with or without fee is hereby granted, provided that the above copyright notice
+   and this permission notice appear in all copies.
+
+   THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+   REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+   FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+   INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+   OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+   TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+   THIS SOFTWARE.
+
+2. The fonts in src/codestrata/reporting/assets, which every report.html also holds
+
+   Google Sans Flex (GoogleSansFlex-report.woff2, a subset) and IBM Plex Mono
+   (IBMPlexMono-Regular.ttf), each under the SIL Open Font License 1.1. The license texts are in
+   OFL-GoogleSansFlex.txt and OFL-IBMPlexMono.txt in the same folder.
+
+3. The identifiers and names of the SPDX License List 3.29.0, in src/codestrata/analysis/spdx.json
+
+   Made from https://github.com/spdx/license-list-data. The list is a
+   work of the SPDX Legal Team of the Linux Foundation. SPDX is a trademark of the Linux Foundation.
+   The texts of the licenses are not included.

@@ -5,8 +5,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codestrata"
-version = "0.3.1"
-description = "CodeStrata Engine: deterministic Engineering Assessment for repositories; portfolio Engineering Intelligence Reports (EIR) where applicable."
+version = "0.4.0"
+description = "Assesses a repository without AI or network: code health, hotspots, findings, an interactive map, and checks for pull requests and coding agents."
 readme = "README.md"
 requires-python = ">=3.12"
 license = { file = "LICENSE" }
@@ -27,7 +27,7 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
@@ -36,66 +36,42 @@ classifiers = [
 ]
 
 dependencies = [
-    "certifi>=2024.0,<2027.0",
-    "cryptography>=50.0,<51.0",
     "pydantic>=2.10,<3.0",
+    "Jinja2>=3.1.6,<4.0",
+    "MarkupSafe>=2.1,<4.0",
     "PyYAML>=6.0,<7.0",
-    "rich>=13.9,<15.0",
     "typer>=0.15,<1.0",
+    # Grammars are pinned exactly: a grammar change can change the index.
+    "tree-sitter==0.27.0",
+    "tree-sitter-c-sharp==0.25.0",
+    "tree-sitter-java==0.23.5",
+    "tree-sitter-javascript==0.25.0",
+    "tree-sitter-php==0.25.2",
+    "tree-sitter-python==0.25.0",
+    "tree-sitter-typescript==0.23.2",
 ]
 
 
 [project.optional-dependencies]
-bedrock = [
-    "boto3>=1.35,<2.0",
-]
-openai = [
-    "openai>=1.40,<2.0",
-]
 mcp = [
-    "mcp>=1.27,<2",
-    # G52-D005: mcp resolves PyJWT; 2.14.0 is CVE-2026-101918.
-    "PyJWT>=2.15.1,<3",
+    "mcp>=2.4,<3.0",
+    # `mcp` allows older versions of PyJWT with a known vulnerability (CVE-2026-101918).
+    "PyJWT>=2.15.1,<3.0",
 ]
-development = [
-    "boto3>=1.35,<2.0",
-    "openai>=1.40,<2.0",
-    "mcp>=1.27,<2",
-    # G52-D005: mcp resolves PyJWT; 2.14.0 is CVE-2026-101918.
-    "PyJWT>=2.15.1,<3",
-    "build>=1.2,<2.0",
-    "mypy>=1.14,<2.0",
-    "pytest>=9.0.3,<10.0",
-    "pytest-cov>=6.0,<7.0",
-    "ruff>=0.9,<1.0",
-    "types-PyYAML>=6.0,<7.0",
-    # E00.2: pin pip-audit in Engine extras only. Missing module is BLOCKED, not PASS.
-    "pip-audit>=2.7,<3.0",
-    # Must match scripts/build_google_sans_flex_report_subset.py REQUIRED_FONTTOOLS.
-    "fonttools==4.66.1",
-    "brotli>=1.0,<2.0",
-]
-# Alias kept for existing docs/CI.
 dev = [
-    "boto3>=1.35,<2.0",
-    "openai>=1.40,<2.0",
-    "mcp>=1.27,<2",
-    # G52-D005: mcp resolves PyJWT; 2.14.0 is CVE-2026-101918.
-    "PyJWT>=2.15.1,<3",
     "build>=1.2,<2.0",
+    "mcp>=2.4,<3.0",
+    "PyJWT>=2.15.1,<3.0",
     "mypy>=1.14,<2.0",
     "pytest>=9.0.3,<10.0",
     "pytest-cov>=6.0,<7.0",
     "ruff>=0.9,<1.0",
     "types-PyYAML>=6.0,<7.0",
-    "pip-audit>=2.7,<3.0",
-    "fonttools==4.66.1",
-    "brotli>=1.0,<2.0",
 ]
 
 
 [project.scripts]
-codestrata = "codestrata.cli:app"
+codestrata = "codestrata.cli:main"
 
 
 [project.urls]
@@ -117,20 +93,11 @@ include = ["codestrata*"]
 
 [tool.setuptools.package-data]
 codestrata = [
-    "resources/**/*.toml",
-    "resources/**/*.yaml",
-    "resources/**/*.yml",
-    "resources/**/*.json",
-    "resources/**/*.md",
-    "reporting/assets/*.svg",
-    "reporting/assets/*.png",
-    "reporting/html_v2/assets/*.css",
-    "reporting/html_v2/assets/*.txt",
-    "reporting/html_v2/assets/*.woff2",
-    "reporting/html_v2/assets/*.ttf",
-    "application/rules/data/*.json",
-    "application/rules/**/*.yaml",
-    "application/rules/**/*.yml",
+    "analysis/spdx.json",
+    "ingest/queries/*.scm",
+    "reporting/assets/*",
+    "rules/catalog/*.yaml",
+    "rules/queries/*.scm",
 ]
 
 
@@ -143,21 +110,12 @@ addopts = [
     "--strict-markers",
     "--strict-config",
 ]
-markers = [
-    "docker: requires Docker Compose and a running daemon (skipped when unavailable)",
-    "historical_frozen_characterization: superseded slice/artifact characterization; not an ACTIVE 0.2.0 release gate (set CODESTRATA_RUN_HISTORICAL_FROZEN=1 to collect)",
-    "remote_validation: live network validation against pinned public remotes; not part of the deterministic Engine CI gate (set CODESTRATA_RUN_REMOTE_VALIDATION=1 to run)",
-    "published_smoke: live PyPI install and fixture journeys for E16.3/G52 (set CODESTRATA_RUN_PUBLISHED_SMOKE=1 to run)",
-]
 
 
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["src", "tests", "validation"]
-exclude = [
-    "**/complexity/fixtures/**",
-]
+src = ["src", "tests"]
 
 
 [tool.ruff.lint]
@@ -187,29 +145,9 @@ pretty = true
 show_error_codes = true
 warn_unused_configs = true
 
-[[tool.mypy.overrides]]
-module = [
-    "boto3",
-    "botocore.*",
-    "mcp.*",
-    "openai",
-]
-ignore_missing_imports = true
-
-
 [tool.coverage.run]
 source = ["codestrata"]
 branch = true
-
-
-[tool.coverage.paths]
-# The installed-wheel acceptance test runs the same package from a temporary
-# prefix. Treat that copy as the source tree, rather than counting the Engine
-# package twice and assigning the installed copy zero coverage at report time.
-source = [
-    "src/codestrata",
-    "*/installed/codestrata",
-]
 
 
 [tool.coverage.report]

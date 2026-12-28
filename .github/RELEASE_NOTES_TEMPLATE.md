@@ -8,10 +8,6 @@
 
 - 
 
-## Privacy / telemetry
-
-- Anonymous telemetry remains **disabled by default** (explicit opt-in).
-
 ## Upgrade
 
 ```bash

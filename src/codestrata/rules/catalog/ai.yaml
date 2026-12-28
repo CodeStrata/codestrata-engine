@@ -1,0 +1,141 @@
+# AI agents and models: what they may do in this repository, and what they load.
+rules:
+  - id: ai.wildcard-permission
+    title: An AI agent may run any command
+    category: ai_readiness
+    severity: high
+    confidence: high
+    evidence: config
+    controls: [CWE-250, "AIRMF:GOVERN-1.4", "AIRMF:MANAGE-2.4", "800-53:AC-6"]
+    roles: [config]
+    message: "The rule {subject} lets an AI agent run commands without asking."
+    help: Allow only the exact commands that are needed, such as `Bash(npm test)`.
+    signal: harness-wildcard-permission
+  - id: ai.bypass-permissions
+    title: An AI agent runs without permission checks
+    category: ai_readiness
+    severity: high
+    confidence: high
+    evidence: config
+    controls: [CWE-250, "AIRMF:GOVERN-1.4", "AIRMF:MANAGE-2.4", "800-53:AC-6"]
+    roles: [config]
+    message: "{subject} switches off all questions before an AI agent acts."
+    help: Remove it, and allow the commands that are needed one by one.
+    signal: harness-bypass-permissions
+  - id: ai.all-mcp-servers
+    title: Every MCP server of the project is trusted
+    category: ai_readiness
+    severity: medium
+    confidence: high
+    evidence: config
+    controls: [CWE-829, "AIRMF:GOVERN-6.1", "SSDF:PW.4"]
+    roles: [config]
+    message: "{subject} starts new MCP servers of this project without asking."
+    help: List the approved servers in enabledMcpjsonServers.
+    signal: harness-all-mcp-servers
+  - id: ai.no-deny-rules
+    title: Nothing is forbidden for an AI agent
+    category: ai_readiness
+    severity: low
+    confidence: medium
+    evidence: config
+    controls: ["AIRMF:MANAGE-2.4", "800-53:AC-6"]
+    roles: [config]
+    message: An AI agent may run commands here, and {subject} is empty.
+    help: Forbid reading `.env` files and keys, and commands that delete or publish.
+    signal: harness-no-deny-rules
+  - id: ai.unpinned-mcp-server
+    title: MCP server without a fixed version
+    category: ai_readiness
+    severity: medium
+    confidence: high
+    evidence: config
+    controls: [CWE-829, "AIRMF:GOVERN-6.1", "SSDF:PW.4", "800-53:SR-3"]
+    roles: [config]
+    message: "The MCP server {subject} runs the newest {package}, whatever is in it."
+    help: Write the version, as in `package@1.2.3`.
+    signal: harness-unpinned-mcp-server
+  - id: ai.insecure-mcp-url
+    title: MCP server without encryption
+    category: ai_readiness
+    severity: high
+    confidence: high
+    evidence: config
+    controls: [CWE-319, "AIRMF:MEASURE-2.7", "800-53:SC-8"]
+    roles: [config]
+    message: "The MCP server {subject} is called over plain HTTP, so others can change what the agent reads."
+    help: Use an https address.
+    signal: harness-insecure-mcp-url
+  - id: ai.secret-in-harness
+    title: Credential in the setup of an AI agent
+    category: ai_readiness
+    severity: high
+    confidence: high
+    evidence: config
+    controls: [CWE-798, "AIRMF:MEASURE-2.7", "SSDF:PS.1", "800-53:IA-5"]
+    roles: [config]
+    is_secret: true
+    message: "{subject} holds a credential."
+    help: Replace the credential, and refer to an environment variable, as in `${API_KEY}`.
+    signal: harness-secret
+  - id: ai.hook-downloads-code
+    title: Hook that runs code from the network
+    category: ai_readiness
+    severity: high
+    confidence: high
+    evidence: config
+    controls: [CWE-494, "AIRMF:GOVERN-6.1", "SSDF:PW.4", "800-53:SR-3"]
+    roles: [config]
+    message: A hook downloads code and runs it at once.
+    help: Keep the script in the repository, or check its hash before it runs.
+    signal: harness-download-and-run
+  - id: ai.hidden-text
+    title: Invisible text in instructions for an AI agent
+    category: ai_readiness
+    severity: high
+    confidence: medium
+    evidence: config
+    controls: [CWE-1427, "AIRMF:MEASURE-2.7"]
+    roles: [config]
+    message: "This line has invisible characters ({subject}). An AI agent reads them, and people do not see them."
+    help: Remove the characters, and find out how they got here.
+    signal: harness-hidden-text
+  - id: ai.missing-instructions
+    title: No instructions for AI agents
+    category: ai_readiness
+    severity: info
+    confidence: high
+    evidence: config
+    controls: ["AIRMF:GOVERN-1.4"]
+    roles: [config]
+    message: There is no AGENTS.md, CLAUDE.md or similar file with rules for AI agents.
+    help: Write down how to build and test, and what an agent must not touch.
+    signal: harness-missing-instructions
+  - id: ai.unsafe-model-file
+    title: Model file that can run code
+    category: ai_readiness
+    severity: medium
+    confidence: medium
+    controls: [CWE-502, "AIRMF:MEASURE-2.7", "AIRMF:GOVERN-6.1", "SSDF:PW.4"]
+    message: "{name} loads a model in a format that can hide code."
+    help: Use the safetensors format, or weights_only=True in PyTorch.
+    sites:
+      - languages: [python]
+        call: [torch.load]
+        where: [{argument: any, lacks: 'weights_only\s*=\s*True'}]
+      - languages: [python]
+        call: [joblib.load, sklearn.externals.joblib.load, keras.models.load_model, tensorflow.keras.models.load_model]
+        where: [{argument: any, lacks: 'safe_mode\s*=\s*True'}]
+  - id: ai.remote-model-code
+    title: Model that brings its own code
+    category: ai_readiness
+    severity: high
+    confidence: high
+    controls: [CWE-829, "AIRMF:GOVERN-6.1", "SSDF:PW.4", "800-53:SR-3"]
+    message: "{name} runs code that comes with a downloaded model."
+    help: Remove trust_remote_code=True, or fix the revision to a commit that was reviewed.
+    sites:
+      - languages: [python]
+        call: ["*.from_pretrained", "*pipeline", "*load_dataset", "*.LLM"]
+        words: [trust_remote_code]
+        where: [{argument: trust_remote_code, matches: '^True$'}]

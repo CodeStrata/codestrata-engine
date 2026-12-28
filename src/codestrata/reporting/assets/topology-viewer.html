@@ -1,0 +1,1152 @@
+<!doctype html>
+<html lang="en" class="cs-theme-light cs-map">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src __SCRIPT_HASHES__; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Executive architecture map · CodeStrata</title>
+<!--
+The executive architecture map of CodeStrata. reporting/topology.py puts the design tokens, the
+logo, the data and d3-subset.js (parts of D3 by Mike Bostock, ISC license) into this page.
+
+All names, paths and notes come from an untrusted repository. They only get into the page as text
+nodes, attributes set by `make`, or text on the canvas, and never as HTML.
+-->
+<style>
+/*__TOKENS__*/
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--cs-canvas); color: var(--cs-ink);
+  font: 14px/1.4 "Google Sans Flex", system-ui, sans-serif;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+:focus-visible { outline: 2px solid var(--cs-map-accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+h2, h3, p, ul { margin: 0; padding: 0; }
+.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.muted { color: var(--cs-muted); }
+.small { font-size: 12px; }
+
+#summary {
+  display: flex; align-items: center; gap: 28px; padding: 10px 16px;
+  background: var(--cs-paper); border-bottom: 1px solid var(--cs-line);
+}
+#brand { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 300px; }
+#brand svg { width: 34px; height: 34px; padding: 3px; flex: none; background: var(--cs-mark-bg); border-radius: 7px; }
+#brand h1 { margin: 0; font-size: 16px; line-height: 1.25; }
+#score { display: flex; align-items: center; gap: 8px; flex: none; }
+#score strong { font-size: 30px; line-height: 1; }
+#bands { flex: 0 1 420px; min-width: 160px; }
+#bar { display: flex; gap: 2px; height: 10px; border-radius: var(--cs-radius-pill); overflow: hidden; }
+#bar span { flex: 0 0 4px; }
+#bands ul { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 4px; list-style: none; }
+#numbers { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 0 auto; }
+#numbers div { display: flex; flex-direction: column-reverse; }
+#numbers dt { color: var(--cs-muted); font-size: 12px; white-space: nowrap; }
+#numbers dd { margin: 0; font-size: 16px; font-weight: 600; }
+#more { display: none; }
+
+#controls {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 7px 16px;
+  background: var(--cs-paper-soft); border-bottom: 1px solid var(--cs-line);
+}
+.pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pill {
+  padding: 3px 11px; border: 1px solid var(--cs-line); border-radius: var(--cs-radius-pill);
+  color: var(--cs-muted); white-space: nowrap;
+}
+.pill:hover { color: var(--cs-ink); }
+.pill[aria-pressed="true"] { color: var(--cs-ink); background: var(--cs-map-chosen); border-color: var(--cs-map-accent); }
+.pill:disabled { opacity: .5; cursor: default; }
+.pill span { font-size: 12px; margin-left: 4px; }
+#filters { margin-right: auto; }
+
+#stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#map.over { cursor: pointer; }
+#map:focus-visible { outline-offset: -3px; }
+.panel {
+  position: absolute; background: var(--cs-paper); border: 1px solid var(--cs-line);
+  border-radius: var(--cs-radius-s);
+}
+#hud-toggle, #inspector-toggle { padding: 6px 14px; }
+#hud-toggle { display: none; top: 12px; left: 12px; }
+#inspector-toggle { top: 12px; right: 12px; }
+#hud { top: 12px; left: 12px; width: 236px; max-height: calc(100% - 24px); overflow-y: auto; padding: 12px; }
+#search {
+  width: 100%; padding: 7px 9px; background: var(--cs-paper-soft);
+  border: 1px solid var(--cs-line); border-radius: var(--cs-radius-s);
+}
+#search::placeholder { color: var(--cs-muted); }
+h3 { margin: 16px 0 6px; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--cs-muted); }
+#results .row { width: 100%; margin: 0; }
+#legend { display: flex; flex-wrap: wrap; gap: 3px 14px; list-style: none; color: var(--cs-muted); }
+#legend li { display: flex; align-items: center; gap: 6px; }
+.dot { display: inline-block; width: 10px; height: 10px; flex: none; border-radius: 50%; }
+.ring { background: none; border: 2px solid var(--cs-ink); }
+.ring.entry { border-color: var(--cs-map-accent); }
+.ring.unknown { border: 1px dashed var(--cs-ink-soft); }
+#links label { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+#links input { margin: 0; accent-color: var(--cs-map-accent); }
+#links i { width: 14px; border-top: 3px solid; }
+#links i.dashed { border-top-style: dashed; }
+
+#inspector { top: 12px; right: 12px; bottom: 12px; width: 332px; display: flex; flex-direction: column; }
+#tabs { display: flex; padding: 0 8px; border-bottom: 1px solid var(--cs-line); flex: none; }
+#tabs [role="tab"] { padding: 9px 12px; color: var(--cs-muted); border-bottom: 2px solid transparent; }
+#tabs [aria-selected="true"] { color: var(--cs-ink); border-color: var(--cs-map-accent); }
+#close { margin-left: auto; padding: 0 10px; font-size: 18px; }
+.sheet { flex: 1; min-height: 0; overflow-y: auto; padding: 0 14px 16px; overflow-wrap: anywhere; }
+.sheet h2 { margin-top: 12px; font-size: 16px; }
+.row { display: flex; align-items: center; gap: 10px; padding: 4px 6px; margin: 0 -6px; width: calc(100% + 12px); border-radius: 6px; }
+.row:hover { background: var(--cs-map-chosen); }
+.row > div { flex: 1; min-width: 0; }
+.framework { margin-bottom: 10px; }
+.score { flex: none; min-width: 34px; padding: 1px 6px; border-radius: 6px; text-align: center; font-size: 13px; font-weight: 600; color: var(--cs-canvas); }
+.badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.badges span { padding: 1px 8px; border: 1px solid var(--cs-line); border-radius: var(--cs-radius-pill); font-size: 12px; color: var(--cs-ink-soft); }
+.notes { padding-left: 18px; }
+.notes li { margin: 4px 0; }
+
+#tooltip {
+  position: absolute; z-index: 3; top: 0; left: 0; max-width: min(360px, calc(100% - 16px)); padding: 8px 10px;
+  pointer-events: none; overflow-wrap: anywhere; font-size: 12px;
+  background: var(--cs-canvas); border: 1px solid var(--cs-muted-strong); border-radius: var(--cs-radius-s);
+}
+#help { position: absolute; left: 12px; bottom: 8px; pointer-events: none; }
+noscript { padding: 16px; }
+
+@media (max-width: 1080px) {
+  #summary { gap: 18px; flex-wrap: wrap; }
+  #numbers { margin-left: 0; }
+}
+@media (max-width: 760px) {
+  #summary { gap: 8px 14px; padding: 10px 12px; }
+  #brand { flex: 1; }
+  #brand p { display: none; }
+  #more { display: block; }
+  #bands { flex: 1 0 100%; order: 1; }
+  #numbers { order: 2; }
+  #summary:not(.open) #numbers { display: none; }
+  #controls { padding: 7px 12px; }
+  #hud-toggle { display: block; }
+  #hud { top: 54px; max-height: calc(58% - 62px); z-index: 2; }
+  #hud:not(.open) { display: none; }
+  #inspector { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 42%; border-radius: 12px 12px 0 0; }
+  #help { display: none; }
+}
+@page { margin: 12mm; }
+/* `print` is set just before printing, so that the map is drawn again without the panels. */
+.print :is(#controls, #hud, #search, #results, #links, #inspector, #inspector-toggle, #hud-toggle, #help, #tooltip, #more) { display: none; }
+.print #numbers { display: flex; }
+/* A square for the round map. It keeps this size when the paper is smaller. */
+.print #stage { flex: none; width: 1000px; height: 1000px; }
+@media print {
+  html, body { height: auto; }
+  body { display: block; overflow: visible; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  #summary { flex-wrap: wrap; gap: 12px 24px; }
+  #brand svg { background: none; padding: 0; }
+  #brand svg g { fill: var(--cs-brand-800); }
+  .print #stage { width: auto; height: auto; overflow: visible; }
+  .print #hud { position: static; display: block; width: auto; border: 0; }
+  #map { position: static; height: auto; max-height: 180mm; object-fit: contain; }
+}
+</style>
+</head>
+<body>
+<header id="summary">
+  <div id="brand"><!--__ICON__--><div class="cut"><h1 id="system" class="cut"></h1><p class="muted small">Executive architecture map</p></div></div>
+  <div id="score"><strong></strong><span class="muted small"></span></div>
+  <button id="more" class="pill" aria-expanded="false" aria-controls="numbers">More</button>
+  <div id="bands"><div id="bar"></div><ul class="muted small"></ul></div>
+  <dl id="numbers"></dl>
+</header>
+<nav id="controls" aria-label="Map controls">
+  <div id="filters" class="pills" role="group" aria-label="Show"></div>
+  <div id="lenses" class="pills" role="group" aria-label="Color by"><span class="muted">Color by</span></div>
+  <button id="theme" class="pill" aria-pressed="false">Dark</button>
+</nav>
+<main id="stage">
+  <canvas id="map" tabindex="0" role="img" aria-label="Map of the files in their folders. The search and the panel beside it give the same facts as text."></canvas>
+  <p id="help" class="muted small">Scroll to zoom · drag to pan · double-click to go closer · Esc to reset</p>
+  <button id="hud-toggle" class="panel" aria-expanded="false" aria-controls="hud">Search and legend</button>
+  <section id="hud" class="panel" aria-label="Search and legend">
+    <input id="search" type="search" placeholder="Search files and folders" aria-label="Search files and folders" autocomplete="off" spellcheck="false">
+    <div id="results"></div>
+    <h3>Legend</h3>
+    <ul id="legend"></ul>
+    <div id="links"></div>
+  </section>
+  <button id="inspector-toggle" class="panel" hidden>Open panel</button>
+  <aside id="inspector" class="panel" aria-label="Inspector">
+    <div id="tabs" role="tablist">
+      <button role="tab" id="tab-overview" aria-controls="overview">Overview</button>
+      <button role="tab" id="tab-details" aria-controls="details">Details</button>
+      <button id="close" aria-label="Close panel">×</button>
+    </div>
+    <div id="overview" class="sheet" role="tabpanel" aria-labelledby="tab-overview"></div>
+    <div id="details" class="sheet" role="tabpanel" aria-labelledby="tab-details"></div>
+  </aside>
+  <div id="tooltip" role="status" hidden></div>
+</main>
+<noscript>This map needs JavaScript. The same data is in topology.json.</noscript>
+<script type="application/json" id="data">__TOPOLOGY_JSON__</script>
+<script>/*__D3__*/</script>
+<script>
+"use strict";
+
+// ---------------------------------------------------------------- page helpers
+
+const byId = (id) => document.getElementById(id);
+const stage = byId("stage");
+const canvas = byId("map");
+const context = canvas.getContext("2d");
+const tokens = getComputedStyle(document.documentElement);
+/** The value of a color for the canvas, which cannot read CSS. A change of the theme empties the list. */
+const known = new Map();
+function token(name) {
+  if (!known.has(name)) known.set(name, tokens.getPropertyValue(`--cs-${name}`).trim());
+  return known.get(name);
+}
+/** The same color for an element, which follows the theme on its own. */
+const css = (name) => `var(--cs-${name})`;
+const plural = (count, one, many = `${one}s`) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
+const format = (count) => count.toLocaleString("en-US");
+
+/** An element. Text stays text, whatever is in it. */
+function make(tag, options = {}, ...children) {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(options)) {
+    if (name === "click") element.addEventListener("click", value);
+    else if (name === "color") element.style.background = value;
+    else if (name === "share") element.style.flexGrow = value;
+    else element.setAttribute(name, value);
+  }
+  element.append(...children.filter((child) => child !== null));
+  return element;
+}
+
+// ---------------------------------------------------------------- data
+
+const data = JSON.parse(byId("data").textContent);
+const summary = data.summary ?? {};
+const HOT_ABOVE = summary.hotspotAbove ?? 0.1;
+const WORLD = 1000;
+/** With a part of the Git history, there can be more changes, hotspots and couplings. */
+const IS_PARTIAL = summary.history === "partial";
+const NOT_READ = "Unknown, because the Git history was not read.";
+const NONE_IN_HISTORY = IS_PARTIAL ? "None in the part of the Git history that was read." : "None.";
+const NO_SCORE = "No file has a score.";
+
+/** What a person knows a node by. Its id is a number that means nothing outside this page. */
+const pathOf = (node) => node.data.file ?? node.data.path ?? node.data.name;
+
+/** Circles in circles. A file is as large as it has lines, and even an empty one can be seen. */
+const root = d3.hierarchy(data.root)
+  .sum((item) => (item.kind === "module" ? Math.max(item.loc ?? 0, 24) : item.kind === "datastore" ? 240 : 0))
+  .sort((a, b) => b.value - a.value || (pathOf(a) < pathOf(b) ? -1 : 1));
+d3.pack().size([WORLD, WORLD]).padding((node) => Math.max(1, 5 - node.depth))(root);
+// Without files there is nothing to pack.
+if (!root.children) Object.assign(root, { x: WORLD / 2, y: WORLD / 2, r: WORLD / 2 });
+
+const nodes = root.descendants();
+const files = nodes.filter((node) => node.data.kind === "module");
+const isLeaf = (node) => node.data.kind === "module" || node.data.kind === "datastore";
+const leaves = nodes.filter(isLeaf);
+const folders = nodes.filter((node) => node.data.kind === "folder");
+const nodeOf = new Map(nodes.map((node) => [node.data.id, node]));
+for (const node of nodes) Object.assign(node, { uses: [], usedBy: [], isEntry: false });
+for (const id of data.entryPoints ?? []) if (nodeOf.has(id)) nodeOf.get(id).isEntry = true;
+
+const links = [];
+for (const { source, target, kind } of data.edges ?? []) {
+  const link = { source: nodeOf.get(source), target: nodeOf.get(target), kind };
+  if (!link.source || !link.target) continue;
+  links.push(link);
+  link.source.uses.push(link);
+  link.target.usedBy.push(link);
+}
+
+const isHot = (node) => (node.data.heat ?? 0) > HOT_ABOVE;
+const isUncertain = (link) => link.kind === "possible";
+const hasUncertain = (node) => node.uses.some(isUncertain) || node.usedBy.some(isUncertain);
+/** The files at the other end of links. Guesses are not counted as links. */
+const others = (list, end, uncertain) =>
+  new Set(list.filter((link) => isUncertain(link) === uncertain).map((link) => link[end]));
+
+// ---------------------------------------------------------------- lenses, filters and links
+
+const BANDS = [
+  { id: "red", name: "red", range: "below 6", color: "map-red" },
+  { id: "yellow", name: "yellow", range: "6 to 9.4", color: "map-yellow" },
+  { id: "green", name: "green", range: "9.5 or more", color: "map-green" },
+];
+const UNKNOWN = "map-unknown";
+const bandColor = (id) => BANDS.find((band) => band.id === id)?.color ?? UNKNOWN;
+
+const parts = (color) => color.match(/[\da-f]{2}/gi).map((part) => parseInt(part, 16));
+function between(from, to, share) {
+  const end = parts(to);
+  return `rgb(${parts(from).map((value, i) => Math.round(value + (end[i] - value) * share)).join(" ")})`;
+}
+const heatColor = (heat) => (heat < 0.5
+  ? between(token("map-calm"), token("map-yellow"), heat * 2)
+  : between(token("map-yellow"), token("map-red"), heat * 2 - 1));
+
+const LANGUAGE_NAMES = { csharp: "C#", css: "CSS", html: "HTML", javascript: "JavaScript", php: "PHP", typescript: "TypeScript", tsx: "TSX", jsx: "JSX", sql: "SQL" };
+const languageName = (id) => (id ? LANGUAGE_NAMES[id] ?? id[0].toUpperCase() + id.slice(1) : "unknown language");
+const PALETTE = ["map-blue", "map-yellow", "map-sky", "map-red", "map-green", "map-mauve"];
+const languageCounts = new Map();
+for (const { data: { language } } of files) languageCounts.set(language, (languageCounts.get(language) ?? 0) + 1);
+const languages = [...languageCounts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+const languageColors = new Map(languages.slice(0, PALETTE.length).map(([id], i) => [id, PALETTE[i]]));
+
+/** To add a lens, add an entry: a color for a file on the canvas, and what the colors mean in CSS. */
+const LENSES = [
+  {
+    id: "health",
+    label: "Health",
+    color: (file) => token(bandColor(file.band)),
+    legend: () => [...BANDS.map((band) => [css(band.color), band.range]), [css(UNKNOWN), "unknown"]],
+  },
+  {
+    id: "hotspots",
+    label: "Hotspots",
+    color: (file) => (file.heat === null ? token(UNKNOWN) : heatColor(file.heat)),
+    legend: () => [[heatColor(0), "calm"], [heatColor(0.5), "warm"], [heatColor(1), "hottest"], [css(UNKNOWN), "unknown"]],
+  },
+  {
+    id: "language",
+    label: "Language",
+    color: (file) => token(languageColors.get(file.language) ?? UNKNOWN),
+    legend: () => {
+      const rest = languages.slice(PALETTE.length).reduce((sum, [, count]) => sum + count, 0);
+      const shown = [...languageColors].map(([id, color]) => [css(color), `${languageName(id)} ${format(languageCounts.get(id))}`]);
+      return rest ? [...shown, [css(UNKNOWN), `other ${format(rest)}`]] : shown;
+    },
+  },
+];
+
+/** What a controls file says. It has its own words, and a file that it does not name is unknown. */
+const controls = data.controls ?? null;
+const controlsOf = (node) => controls?.files[node.data.id] ?? null;
+const levelOf = (node) => {
+  const level = controlsOf(node)?.level;
+  return level ? controls.legend[level] : "not checked";
+};
+if (controls) {
+  LENSES.push({
+    id: "controls",
+    label: controls.title,
+    color: (file) => token(bandColor(controls.files[file.id]?.level)),
+    legend: () => [...BANDS.map((band) => [css(band.color), controls.legend[band.id]]), [css(UNKNOWN), "not checked"]],
+  });
+}
+
+const FILTERS = [
+  { id: "all", label: "All", node: () => true, link: () => true },
+  { id: "red", label: "Red (<6)", node: (node) => node.data.band === "red" },
+  { id: "hotspots", label: "Hotspots", node: isHot, isKnown: summary.hotspotCount !== null, isLeast: IS_PARTIAL },
+  { id: "entries", label: "Entry points", node: (node) => node.isEntry },
+  { id: "uncertain", label: "Uncertain links", node: hasUncertain, link: isUncertain, count: links.filter(isUncertain).length },
+];
+for (const filter of FILTERS) {
+  filter.nodes = new Set(leaves.filter(filter.node));
+  filter.count ??= filter.nodes.size;
+  // A link stays bright if both of its ends do.
+  filter.link ??= (link) => filter.nodes.has(link.source) && filter.nodes.has(link.target);
+  // So do the folders around a file that matches.
+  for (const node of [...filter.nodes]) for (let up = node.parent; up && !filter.nodes.has(up); up = up.parent) filter.nodes.add(up);
+}
+
+const KINDS = [
+  { id: "import", label: "imports", color: "status-neutral" },
+  { id: "call", label: "calls", color: "map-blue" },
+  { id: "inherit", label: "inherits", color: "teal" },
+  { id: "read", label: "reads", color: "map-green" },
+  { id: "write", label: "writes", color: "map-yellow" },
+  { id: "possible", label: "may use (uncertain)", color: "ink-soft" },
+].filter((kind) => links.some((link) => link.kind === kind.id));
+
+const state = {
+  lens: LENSES[0],
+  filter: FILTERS[0],
+  kinds: new Set(KINDS.map((kind) => kind.id).filter((id) => id !== "possible")),
+  selected: null,
+  hovered: null,
+  /** Two files that change together. */
+  pair: null,
+  view: d3.zoomIdentity,
+  /** The whole map is shown, so it follows the size of the window. */
+  isHome: true,
+};
+
+// ---------------------------------------------------------------- drawing
+
+const FONT = `"Google Sans Flex", system-ui, sans-serif`;
+const DIM = 0.16;
+let size = { width: 1, height: 1 };
+let frame = 0;
+
+const requestDraw = () => { frame ||= requestAnimationFrame(draw); };
+const onScreen = (node) => ({ x: state.view.applyX(node.x), y: state.view.applyY(node.y), r: node.r * state.view.k });
+const isVisible = ({ x, y, r }) => x + r > 0 && y + r > 0 && x - r < size.width && y - r < size.height;
+const isBright = (node) => state.filter.nodes.has(node) || node === state.selected;
+
+function circle(x, y, r) {
+  context.beginPath();
+  context.arc(x, y, Math.max(r, 0), 0, 2 * Math.PI);
+}
+
+function ring(x, y, r, width, color) {
+  circle(x, y, r);
+  context.lineWidth = width;
+  context.strokeStyle = color;
+  context.stroke();
+}
+
+/** A bow, so that a link and the one back do not cover each other. */
+function trace(from, to) {
+  context.moveTo(from.x, from.y);
+  context.quadraticCurveTo(
+    (from.x + to.x) / 2 + (from.y - to.y) * 0.14,
+    (from.y + to.y) / 2 + (to.x - from.x) * 0.14,
+    to.x,
+    to.y,
+  );
+}
+
+function draw() {
+  frame = 0;
+  byId("help").hidden = !state.isHome;
+  const ratio = canvas.width / size.width;
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.clearRect(0, 0, size.width, size.height);
+  const shown = new Map();
+  for (const node of nodes) {
+    const place = onScreen(node);
+    if (place.r > 0.4 && isVisible(place)) shown.set(node, place);
+  }
+  drawFolders(shown);
+  drawLinks();
+  for (const [node, place] of shown) if (isLeaf(node)) drawLeaf(node, place);
+  drawChosenLinks();
+  drawMarks(shown);
+  drawLabels(shown);
+  context.globalAlpha = 1;
+}
+
+function drawFolders(shown) {
+  for (const [node, { x, y, r }] of shown) {
+    if (isLeaf(node)) continue;
+    context.globalAlpha = isBright(node) || node === root ? 1 : 0.5;
+    circle(x, y, r);
+    context.fillStyle = token(`map-folder-${Math.min(node.depth + 1, 4)}`);
+    context.fill();
+    context.lineWidth = 1;
+    context.strokeStyle = token("map-folder-line");
+    context.stroke();
+  }
+}
+
+function drawLinks() {
+  const isUncertainFilter = state.filter.id === "uncertain";
+  for (const kind of KINDS) {
+    const isOn = state.kinds.has(kind.id) || (isUncertainFilter && kind.id === "possible");
+    if (!isOn || (isUncertainFilter && kind.id !== "possible")) continue;
+    context.beginPath();
+    for (const link of links) {
+      if (link.kind !== kind.id || !state.filter.link(link)) continue;
+      const from = onScreen(link.source);
+      const to = onScreen(link.target);
+      // Links of files that are tiny or outside are only noise, unless they were asked for.
+      const isAll = state.filter.id === "all";
+      if (Math.min(from.r, to.r) < (isAll ? 7 : 1.5)) continue;
+      if (isAll ? !isVisible(from) || !isVisible(to) : !isVisible(from) && !isVisible(to)) continue;
+      trace(from, to);
+    }
+    context.setLineDash(kind.id === "possible" ? [4, 4] : []);
+    context.globalAlpha = state.filter.id === "all" ? 0.28 : 0.5;
+    context.lineWidth = 1;
+    context.strokeStyle = token(kind.color);
+    context.stroke();
+  }
+  context.setLineDash([]);
+}
+
+function drawLeaf(node, { x, y, r }) {
+  const file = node.data;
+  context.globalAlpha = isBright(node) ? 1 : DIM;
+  if (file.kind === "datastore") {
+    context.fillStyle = token("teal");
+    context.fillRect(x - r * 0.7, y - r * 0.7, r * 1.4, r * 1.4);
+    return;
+  }
+  circle(x, y, r);
+  context.fillStyle = state.lens.color(file);
+  context.fill();
+  if (isHot(node)) {
+    const width = ringWidth(node, r);
+    ring(x, y, r - width / 2, width, token("ink"));
+  } else if (file.heat === null && r > 5) {
+    context.setLineDash([3, 3]);
+    ring(x, y, r - 0.5, 1, token("ink"));
+    context.setLineDash([]);
+  }
+  if (node.isEntry) ring(x, y, r + 0.5, Math.min(2.5, Math.max(1, r * 0.25)), token("map-accent"));
+}
+
+/** The hotter a file is, the wider is its ring. */
+const ringWidth = (node, r) => (isHot(node) ? Math.max(1.2, r * 0.24 * node.data.heat) : 0);
+
+function drawChosenLinks() {
+  context.globalAlpha = 1;
+  if (state.selected) {
+    for (const link of [...state.selected.uses, ...state.selected.usedBy]) {
+      const isDashed = isUncertain(link);
+      if (isDashed && !state.kinds.has("possible") && state.filter.id !== "uncertain") continue;
+      if (!isDashed && !state.kinds.has(link.kind)) continue;
+      context.beginPath();
+      trace(onScreen(link.source), onScreen(link.target));
+      context.setLineDash(isDashed ? [5, 4] : []);
+      context.lineWidth = 1.4;
+      context.strokeStyle = token("map-accent");
+      context.stroke();
+    }
+  }
+  if (state.pair) {
+    context.beginPath();
+    trace(onScreen(state.pair[0]), onScreen(state.pair[1]));
+    context.setLineDash([8, 5]);
+    context.lineWidth = 2.5;
+    context.strokeStyle = token("map-accent");
+    context.stroke();
+  }
+  context.setLineDash([]);
+}
+
+function drawMarks(shown) {
+  context.globalAlpha = 1;
+  const marked = state.pair ?? (state.selected ? [state.selected] : []);
+  for (const node of marked) {
+    const place = shown.get(node);
+    if (place) ring(place.x, place.y, Math.max(place.r, 3) + 4, 2.5, token("map-accent"));
+  }
+  const hovered = shown.get(state.hovered);
+  if (hovered) ring(hovered.x, hovered.y, hovered.r + 1, 1.5, token(isLeaf(state.hovered) ? "ink" : UNKNOWN));
+}
+
+// ---------------------------------------------------------------- labels
+
+const FEWEST_LETTERS = 4;
+
+/** The text, or its start with an ellipsis, or null if too little of it fits. */
+function fit(text, width) {
+  if (context.measureText(text).width <= width) return text;
+  const letters = [...text];
+  let fits = 0;
+  let tooMany = letters.length;
+  while (tooMany - fits > 1) {
+    const middle = (fits + tooMany) >> 1;
+    if (context.measureText(`${letters.slice(0, middle).join("")}…`).width <= width) fits = middle;
+    else tooMany = middle;
+  }
+  // Not "models.…", where the dots run together.
+  return fits < FEWEST_LETTERS ? null : `${letters.slice(0, fits).join("").replace(/[.\s]+$/, "")}…`;
+}
+
+/** Rectangles on the screen. A label is only drawn where no other one is, and never cut off. */
+function takenPlaces() {
+  const outer = stage.getBoundingClientRect();
+  const taken = [...stage.querySelectorAll(".panel")].filter((panel) => panel.offsetParent).map((panel) => {
+    const box = panel.getBoundingClientRect();
+    return [box.left - outer.left, box.top - outer.top, box.right - outer.left, box.bottom - outer.top];
+  });
+  return (left, top, width, height) => {
+    const right = left + width;
+    const bottom = top + height;
+    if (left < 0 || top < 0 || right > size.width || bottom > size.height) return false;
+    if (taken.some((box) => left < box[2] && right > box[0] && top < box[3] && bottom > box[1])) return false;
+    taken.push([left, top, right, bottom]);
+    return true;
+  };
+}
+
+function drawLabels(shown) {
+  const take = takenPlaces();
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  const chosen = new Set(state.pair ?? [state.selected]);
+  const order = (list) => list.filter((node) => shown.has(node))
+    .sort((a, b) => chosen.has(b) - chosen.has(a) || isBright(b) - isBright(a) || b.r - a.r);
+  // The name of what was chosen comes first, then the folders, which say where one is.
+  const leafOrder = order(leaves);
+  const isFirst = (node) => chosen.has(node);
+  for (const node of leafOrder.filter(isFirst)) labelLeaf(node, shown.get(node), take);
+  for (const node of order(folders)) labelFolder(node, shown.get(node), take);
+  for (const node of leafOrder) if (!isFirst(node)) labelLeaf(node, shown.get(node), take);
+}
+
+function labelFolder(node, { x, y, r }, take) {
+  if (r < 30) return;
+  const pixels = Math.round(Math.min(14, Math.max(11, r / 14)));
+  context.font = `600 ${pixels}px ${FONT}`;
+  const text = fit(node.data.name, r * 1.4 - 14);
+  if (text === null) return;
+  const width = context.measureText(text).width + 14;
+  const height = pixels + 7;
+  // At the top rim, and inside of it.
+  const top = y - r + Math.min(6, r * 0.08);
+  if (!take(x - width / 2, top, width, height)) return;
+  context.globalAlpha = isBright(node) ? 0.88 : 0.4;
+  context.beginPath();
+  context.roundRect(x - width / 2, top, width, height, height / 2);
+  context.fillStyle = token("canvas");
+  context.fill();
+  context.lineWidth = 1;
+  context.strokeStyle = token("line");
+  context.stroke();
+  context.globalAlpha = isBright(node) ? 1 : 0.5;
+  context.fillStyle = token("ink");
+  context.fillText(text, x, top + height / 2 + 0.5);
+}
+
+function labelLeaf(node, { x, y, r }, take) {
+  const inner = r - ringWidth(node, r);
+  if (inner < 13 || !isBright(node)) return;
+  const pixels = Math.round(Math.min(17, Math.max(10, inner * 0.24)));
+  context.font = `500 ${pixels}px ${FONT}`;
+  const text = fit(node.data.name, inner * (node.data.kind === "datastore" ? 1.3 : 1.65));
+  if (text === null) return;
+  const width = context.measureText(text).width;
+  if (!take(x - width / 2, y - pixels / 2, width, pixels)) return;
+  context.globalAlpha = 1;
+  context.fillStyle = inkOn(node);
+  context.fillText(text, x, y + 0.5);
+}
+
+/** How bright a color is, from 0 to 1, as in the contrast rules of WCAG. */
+function brightness(color) {
+  const [red, green, blue] = (color.startsWith("#") ? parts(color) : color.match(/\d+/g).map(Number))
+    .map((value) => (value > 10 ? ((value / 255 + 0.055) / 1.055) ** 2.4 : value / 3295));
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+}
+
+/** The color of letters that is easier to read on this node. */
+function inkOn(node) {
+  const ground = brightness(node.data.kind === "datastore" ? token("teal") : state.lens.color(node.data)) + 0.05;
+  const [ink, canvas] = ["ink", "canvas"].map((name) => {
+    const other = brightness(token(name)) + 0.05;
+    return Math.max(ground, other) / Math.min(ground, other);
+  });
+  return token(ink > canvas ? "ink" : "canvas");
+}
+
+// ---------------------------------------------------------------- moving
+
+/** The part of the stage that no panel covers. */
+function freeArea() {
+  const gap = 12;
+  const inspector = byId("inspector");
+  const hud = byId("hud");
+  const isNarrow = getComputedStyle(byId("hud-toggle")).display !== "none";
+  const area = { left: gap, top: gap, right: size.width - gap, bottom: size.height - gap };
+  if (document.body.classList.contains("print")) {
+    // No panel is on paper.
+  } else if (isNarrow) {
+    if (!inspector.hidden) area.bottom = inspector.offsetTop - gap;
+  } else {
+    area.left = hud.offsetLeft + hud.offsetWidth + gap;
+    if (!inspector.hidden) area.right = inspector.offsetLeft - gap;
+  }
+  const width = Math.max(area.right - area.left, 40);
+  const height = Math.max(area.bottom - area.top, 40);
+  return { x: area.left + width / 2, y: area.top + height / 2, side: Math.min(width, height) };
+}
+
+const zoom = d3.zoom().clickDistance(4)
+  .translateExtent([[-2 * WORLD, -2 * WORLD], [3 * WORLD, 3 * WORLD]])
+  .on("start", (event) => { if (event.sourceEvent) { flight += 1; hideTooltip(); } })
+  .on("zoom", (event) => {
+    state.view = event.transform;
+    if (event.sourceEvent) state.isHome = false;
+    requestDraw();
+  });
+const surface = d3.select(canvas);
+let flight = 0;
+
+function transformTo([x, y, width]) {
+  const area = freeArea();
+  const k = area.side / width;
+  return d3.zoomIdentity.translate(area.x - x * k, area.y - y * k).scale(k);
+}
+
+function currentView() {
+  const area = freeArea();
+  const [x, y] = state.view.invert([area.x, area.y]);
+  return [x, y, area.side / state.view.k];
+}
+
+/** Move until the circle fills the free area. A new move, or a hand on the map, ends the last. */
+function fly(x, y, width, { isHome = false, isInstant = false } = {}) {
+  flight += 1;
+  const own = flight;
+  state.isHome = isHome;
+  const target = [x, y, width];
+  if (isInstant || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    surface.call(zoom.transform, transformTo(target));
+    return;
+  }
+  const path = d3.interpolateZoom(currentView(), target);
+  const duration = Math.min(900, Math.max(250, path.duration * 0.6));
+  let start = null;
+  const step = (now) => {
+    if (own !== flight) return;
+    start ??= now;
+    const share = Math.min(1, (now - start) / duration);
+    // The path itself speeds up and slows down smoothly between 0 and 1.
+    surface.call(zoom.transform, transformTo(share === 1 ? target : path(share * share * (3 - 2 * share))));
+    if (share < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+const goHome = (options) => fly(root.x, root.y, root.r * 2.02, { ...options, isHome: true });
+const flyTo = (node) => fly(node.x, node.y, node.r * (node.children ? 2.1 : 7));
+
+function flyToPair(a, b) {
+  const distance = Math.hypot(a.x - b.x, a.y - b.y);
+  fly((a.x + b.x) / 2, (a.y + b.y) / 2, (distance + a.r + b.r) * 1.25);
+}
+
+/** The innermost circle at a point of the stage, or null outside of all folders. */
+function nodeAt(x, y) {
+  const [worldX, worldY] = state.view.invert([x, y]);
+  const holds = (node) => Math.hypot(node.x - worldX, node.y - worldY) <= node.r;
+  let found = holds(root) ? root : null;
+  for (let next = found; next; next = next.children?.find(holds)) found = next;
+  return found === root ? null : found;
+}
+
+// ---------------------------------------------------------------- texts about a node
+
+/** At most the last two folders, because the end says the most. */
+function folderOf(name) {
+  const path = name.replace(/\/$/, "").split("/").slice(0, -1);
+  if (!path.length) return "top level";
+  return path.length > 2 ? `…/${path.slice(-2).join("/")}` : path.join("/");
+}
+
+const healthText = (file) => (file.health === null ? "health unknown" : `health ${file.health.toFixed(1)}`);
+const churnText = (file) => (file.churn === null ? "changes unknown" : `${plural(file.churn, "line")} changed`);
+
+function folderFacts(node) {
+  const inside = node.leaves();
+  if (inside.every((leaf) => leaf.data.kind === "datastore")) return [plural(inside.length, "data store")];
+  const counts = [
+    ...BANDS.map((band) => [band.name, (leaf) => leaf.data.band === band.id]),
+    ["without a score", (leaf) => leaf.data.band === null],
+    ["hotspots", isHot],
+    ["with hotspot unknown", (leaf) => leaf.data.heat === null],
+    ["entry points", (leaf) => leaf.isEntry],
+  ].map(([name, test]) => [inside.filter(test).length, name]);
+  return [plural(inside.length, "file"), ...counts.filter(([count]) => count).map(([count, name]) => `${format(count)} ${name}`)];
+}
+
+function factsOf(node) {
+  const item = node.data;
+  if (item.kind === "datastore") return ["data store", `used by ${plural(others(node.usedBy, "source", false).size, "file")}`];
+  if (item.kind !== "module") return folderFacts(node);
+  const uncertain = new Set([...others(node.uses, "target", true), ...others(node.usedBy, "source", true)]).size;
+  return [
+    healthText(item),
+    item.churn === null ? "changes unknown" : `${churnText(item)} in 12 months`,
+    ...(isHot(node) ? ["hotspot"] : item.heat === null ? ["hotspot unknown"] : []),
+    ...(node.isEntry ? ["entry point"] : []),
+    ...(controls ? [`${controls.title}: ${levelOf(node)}`] : []),
+    `fan-in ${format(others(node.usedBy, "source", false).size)}`,
+    item.linked ? `fan-out ${format(others(node.uses, "target", false).size)}` : "fan-out unknown",
+    ...(uncertain ? [`${format(uncertain)} uncertain`] : []),
+  ];
+}
+
+const kindLine = (node) => (node.data.kind === "module"
+  ? `${languageName(node.data.language)} · ${node.data.loc === null ? "lines unknown" : plural(node.data.loc, "line")}`
+  : node.data.kind === "datastore" ? "Data store" : "Folder");
+
+function hideTooltip() {
+  state.hovered = null;
+  byId("tooltip").hidden = true;
+  canvas.classList.remove("over");
+}
+
+function showTooltip(node, x, y) {
+  const tooltip = byId("tooltip");
+  if (node !== state.hovered) {
+    tooltip.replaceChildren(
+      make("strong", {}, pathOf(node)),
+      make("div", { class: "muted" }, kindLine(node)),
+      make("div", {}, factsOf(node).join(" · ")),
+    );
+    state.hovered = node;
+    requestDraw();
+  }
+  tooltip.hidden = false;
+  canvas.classList.add("over");
+  const { offsetWidth: width, offsetHeight: height } = tooltip;
+  const left = x + 16 + width > size.width - 8 ? x - 16 - width : x + 16;
+  const top = y + 16 + height > size.height - 8 ? y - 16 - height : y + 16;
+  tooltip.style.left = `${Math.max(8, Math.min(left, size.width - width - 8))}px`;
+  tooltip.style.top = `${Math.max(8, Math.min(top, size.height - height - 8))}px`;
+}
+
+// ---------------------------------------------------------------- inspector
+
+function openTab(name) {
+  const inspector = byId("inspector");
+  const wasHidden = inspector.hidden;
+  inspector.hidden = false;
+  byId("inspector-toggle").hidden = true;
+  for (const id of ["overview", "details"]) {
+    byId(id).hidden = id !== name;
+    byId(`tab-${id}`).setAttribute("aria-selected", String(id === name));
+  }
+  if (wasHidden && state.isHome) goHome();
+  requestDraw();
+}
+
+function select(node, { move = false } = {}) {
+  state.selected = node;
+  state.pair = null;
+  showDetails();
+  openTab(node ? "details" : "overview");
+  if (move && node) flyTo(node);
+}
+
+function selectPair(a, b) {
+  state.selected = null;
+  state.pair = [a, b];
+  showDetails();
+  flyToPair(a, b);
+}
+
+const nameAndFolder = (node, before = "") => make("div", {},
+  make("div", { class: "cut" }, node.data.name),
+  make("div", { class: "cut muted small" }, before + folderOf(pathOf(node))));
+
+/** A line that leads to a node of the map. */
+const rowTo = (node, { before = "", end = null } = {}) => make(
+  "button",
+  { class: "row", title: pathOf(node), click: () => select(node, { move: true }) },
+  nameAndFolder(node, before),
+  end,
+);
+
+const scoreOf = (file) => make(
+  "span",
+  { class: "score", color: css(bandColor(file.band)), title: healthText(file) },
+  file.health === null ? "?" : file.health.toFixed(1),
+);
+
+function fileRows(items, before) {
+  return (items ?? []).map((item) => nodeOf.get(item.id)).filter(Boolean)
+    .map((node) => rowTo(node, { before: before?.(node.data), end: scoreOf(node.data) }));
+}
+
+const section = (title, content, empty) =>
+  [make("h3", {}, title), ...(content.length ? content : empty ? [make("p", { class: "muted" }, empty)] : [])];
+
+function coupledRows() {
+  return (summary.hiddenCouplings ?? []).flatMap(({ source, target, sharedCommits }) => {
+    const [a, b] = [nodeOf.get(source), nodeOf.get(target)];
+    if (!a || !b) return [];
+    const title = `${pathOf(a)}\n${pathOf(b)}\nchanged together in ${plural(sharedCommits, "commit")}`;
+    return [make("button", { class: "row", title, click: () => selectPair(a, b) },
+      nameAndFolder(a), nameAndFolder(b), make("span", { class: "muted" }, `${format(sharedCommits)}×`))];
+  });
+}
+
+function showOverview() {
+  const isUnread = summary.history === "missing";
+  const pairs = coupledRows();
+  const pairCount = summary.hiddenCouplingCount ?? null;
+  const observations = data.observations ?? [];
+  byId("overview").replaceChildren(
+    ...(controls ? section(`${controls.title} controls`, [
+      ...controls.frameworks.map(({ name, counts }) => make("p", { class: "framework" }, make("strong", {}, name), make("br"),
+        Object.entries(counts).filter(([, count]) => count).map(([word, count]) => `${format(count)}\u00a0${word}`).join(" · "))),
+      make("p", { class: "muted small" }, controls.notice),
+    ]) : []),
+    ...section("Top hotspots", fileRows(summary.topHotspots, (file) => `${churnText(file)} · `),
+      isUnread ? NOT_READ : NONE_IN_HISTORY),
+    ...section("Worst health", fileRows(summary.topWorst), files.some((node) => node.data.health !== null) ? "None below 10." : NO_SCORE),
+    ...section(`Hidden couplings${pairCount === null ? "" : ` (${format(pairCount)}${IS_PARTIAL ? "+" : ""})`}`, pairs.length ? [
+      make("p", { class: "muted small" }, "These files change together, but no link shows why."),
+      ...pairs,
+      ...(pairCount > pairs.length ? [make("p", { class: "muted small" }, `The first ${pairs.length} are shown.`)] : []),
+    ] : [], pairCount === null ? NOT_READ : NONE_IN_HISTORY),
+    ...section("What stands out", observations.length ? [make("ul", { class: "notes" }, ...observations.map((text) => make("li", {}, text)))] : [], "Nothing."),
+  );
+}
+
+const MOST_ROWS = 40;
+
+function linkRows(list, end) {
+  const kinds = new Map();
+  for (const link of list) kinds.set(link[end], [...(kinds.get(link[end]) ?? []), link.kind]);
+  const labels = { import: "imports", call: "calls", inherit: "inherits", read: "reads", write: "writes", possible: "uncertain" };
+  const rows = [...kinds].sort(([a, x], [b, y]) => x.every((k) => k === "possible") - y.every((k) => k === "possible") || (pathOf(a) < pathOf(b) ? -1 : 1))
+    .map(([node, found]) => rowTo(node, { before: `${found.map((kind) => labels[kind] ?? kind).join(", ")} · ` }));
+  const more = rows.length - MOST_ROWS;
+  return more > 0 ? [...rows.slice(0, MOST_ROWS), make("p", { class: "muted small" }, `And ${format(more)} more.`)] : rows;
+}
+
+function showDetails() {
+  const panel = byId("details");
+  const node = state.selected;
+  panel.scrollTop = 0;
+  if (!node) {
+    panel.replaceChildren(make("h3", {}, "Nothing chosen"), make("p", { class: "muted" }, "Choose a file or a folder on the map."));
+    return;
+  }
+  const item = node.data;
+  const content = [
+    make("h2", {}, item.name),
+    make("p", { class: "muted" }, kindLine(node)),
+    make("div", { class: "badges" }, ...factsOf(node).map((fact) => make("span", {}, fact))),
+    ...section("Path", [make("p", { class: "muted" }, pathOf(node))]),
+  ];
+  if (item.kind === "module") {
+    if (controls) {
+      content.push(...section(`${controls.title} controls`, [make("p", { class: "muted" }, levelOf(node)),
+        make("ul", { class: "notes" }, ...(controlsOf(node)?.notes ?? []).map((note) => make("li", {}, note)))]));
+    }
+    if (item.notes?.length) content.push(...section("Notes", [make("ul", { class: "notes" }, ...item.notes.map((note) => make("li", {}, note)))]));
+    content.push(...section(`Uses (${item.linked ? format(new Set(node.uses.map((link) => link.target)).size) : "?"})`, linkRows(node.uses, "target"),
+      item.linked ? "No other file." : "Unknown, because the links of this file were not read."));
+  }
+  if (item.kind === "module" || item.kind === "datastore") {
+    content.push(...section(`Used by (${format(new Set(node.usedBy.map((link) => link.source)).size)})`, linkRows(node.usedBy, "source"), "No link was found."));
+  } else {
+    const scored = node.leaves().filter((leaf) => (leaf.data.health ?? null) !== null);
+    const worst = scored.filter((leaf) => leaf.data.health < 10)
+      .sort((a, b) => a.data.health - b.data.health || (pathOf(a) < pathOf(b) ? -1 : 1)).slice(0, 10);
+    content.push(...section("Worst health", worst.map((leaf) => rowTo(leaf, { end: scoreOf(leaf.data) })), scored.length ? "None below 10." : NO_SCORE));
+  }
+  panel.replaceChildren(...content);
+}
+
+// ---------------------------------------------------------------- bars and controls
+
+function showSummary() {
+  const name = data.system ?? "";
+  document.title = `${name} · Executive architecture map · CodeStrata`;
+  byId("system").textContent = name;
+  byId("system").title = name;
+  const [score, unit] = byId("score").children;
+  const average = summary.avgHealth ?? null;
+  score.textContent = average === null ? "?" : average.toFixed(1);
+  unit.append(average === null ? "unknown" : "of 10", make("br"), "Code Health");
+  const counts = summary.bandCounts ?? {};
+  for (const band of [...BANDS, { id: "unknown", name: "unknown", color: UNKNOWN }]) {
+    const count = counts[band.id] ?? 0;
+    if (count) byId("bar").append(make("span", { color: css(band.color), share: count }));
+    if (count || band.id !== "unknown") {
+      byId("bands").lastElementChild.append(make("li", {}, make("span", { class: "dot", color: css(band.color) }), ` ${format(count)} ${band.name}`));
+    }
+  }
+  const least = IS_PARTIAL ? "+" : "";
+  const fromHistory = (count) => ((count ?? null) === null ? "?" : format(count) + least);
+  const title = { missing: "The Git history was not read.", partial: "Only a part of the Git history was read, so there can be more." }[summary.history];
+  for (const [label, value, hint] of [
+    ["Hotspots", fromHistory(summary.hotspotCount), title],
+    ["Hidden couplings", fromHistory(summary.hiddenCouplingCount), title],
+    ["Files", format(files.length)],
+    ["Links", format(links.length)],
+    ["Entry points", format(data.entryPoints?.length ?? 0)],
+  ]) byId("numbers").append(make("div", hint ? { title: hint } : {}, make("dt", {}, label), make("dd", {}, value)));
+}
+
+/** Buttons of which one is pressed. */
+function choice(parent, options, current, choose) {
+  const buttons = options.map((option) => {
+    const count = option.count === undefined || option.id === "all" ? null : make("span", {}, option.isKnown === false ? "?" : format(option.count) + (option.isLeast ? "+" : ""));
+    const button = make("button", { class: "pill", "aria-pressed": String(option === current), click: () => {
+      for (const other of buttons) other.setAttribute("aria-pressed", String(other === button));
+      choose(option);
+      requestDraw();
+    } }, option.label, count);
+    button.disabled = option.isKnown === false;
+    return button;
+  });
+  byId(parent).append(...buttons);
+}
+
+function showLegend() {
+  const mark = (style, text) => make("li", {}, make("span", { class: `dot ring ${style}` }), text);
+  byId("legend").replaceChildren(
+    ...state.lens.legend().map(([color, text]) => make("li", {}, make("span", { class: "dot", color }), text)),
+    mark("", "hotspot"),
+    mark("unknown", "hotspot unknown"),
+    mark("entry", "entry point"),
+  );
+}
+
+function showKinds() {
+  if (!KINDS.length) return;
+  byId("links").append(make("h3", {}, "Links"), ...KINDS.map((kind) => {
+    const box = make("input", { type: "checkbox" });
+    box.checked = state.kinds.has(kind.id);
+    box.addEventListener("change", () => {
+      if (box.checked) state.kinds.add(kind.id);
+      else state.kinds.delete(kind.id);
+      requestDraw();
+    });
+    const line = make("i", { class: kind.id === "possible" ? "dashed" : "" });
+    line.style.borderTopColor = css(kind.color);
+    return make("label", {}, box, line, kind.label);
+  }));
+}
+
+function setTheme(isDark) {
+  document.documentElement.classList.toggle("cs-theme-light", !isDark);
+  byId("theme").setAttribute("aria-pressed", String(isDark));
+  known.clear();
+  showLegend();
+  requestDraw();
+}
+
+/** On paper the whole map is there, light and without the panels. Afterwards, everything is as before. */
+function preparePrint() {
+  const isDark = byId("theme").getAttribute("aria-pressed") === "true";
+  const { isHome } = state;
+  const view = currentView();
+  setTheme(false);
+  document.body.classList.add("print");
+  state.isHome = true;
+  resize();
+  window.addEventListener("afterprint", () => {
+    document.body.classList.remove("print");
+    setTheme(isDark);
+    resize();
+    fly(...view, { isHome, isInstant: true });
+  }, { once: true });
+}
+
+/** Files and folders whose path holds the text. Names that start with it come first. */
+function search(text) {
+  const wanted = text.trim().toLowerCase();
+  if (!wanted) return [];
+  const rank = (node) => {
+    const at = node.data.name.toLowerCase().indexOf(wanted);
+    return at === 0 ? 0 : at > 0 ? 1 : 2;
+  };
+  return [...folders, ...leaves].filter((node) => pathOf(node).toLowerCase().includes(wanted))
+    .map((node) => [rank(node), node])
+    .sort(([a, x], [b, y]) => a - b || pathOf(x).length - pathOf(y).length || (pathOf(x) < pathOf(y) ? -1 : 1))
+    .map(([, node]) => node);
+}
+
+function showResults() {
+  const found = search(byId("search").value);
+  const rows = found.slice(0, 8).map((node) => rowTo(node));
+  const more = found.length - rows.length;
+  if (more > 0) rows.push(make("p", { class: "muted small" }, `And ${format(more)} more.`));
+  if (!rows.length && byId("search").value.trim()) rows.push(make("p", { class: "muted small" }, "Nothing found."));
+  byId("results").replaceChildren(...rows);
+}
+
+// ---------------------------------------------------------------- events
+
+const pointOf = (event) => {
+  const box = canvas.getBoundingClientRect();
+  return [event.clientX - box.left, event.clientY - box.top];
+};
+
+function listen() {
+  surface.call(zoom).on("dblclick.zoom", null);
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.buttons || event.pointerType === "touch") return;
+    const [x, y] = pointOf(event);
+    const node = nodeAt(x, y);
+    if (node) showTooltip(node, x, y);
+    else if (state.hovered) { hideTooltip(); requestDraw(); }
+  });
+  canvas.addEventListener("pointerleave", () => { hideTooltip(); requestDraw(); });
+  canvas.addEventListener("click", (event) => select(nodeAt(...pointOf(event))));
+  canvas.addEventListener("dblclick", (event) => {
+    const node = nodeAt(...pointOf(event));
+    if (node) flyTo(node);
+  });
+  canvas.addEventListener("keydown", (event) => {
+    const steps = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] };
+    const [x, y, width] = currentView();
+    if (steps[event.key]) {
+      const [dx, dy] = steps[event.key];
+      fly(x - dx / state.view.k, y - dy / state.view.k, width, { isInstant: true });
+    } else if (event.key === "+" || event.key === "=") fly(x, y, width / 1.5);
+    else if (event.key === "-") fly(x, y, width * 1.5);
+    else return;
+    event.preventDefault();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    byId("search").value = "";
+    showResults();
+    hideTooltip();
+    select(null);
+    goHome();
+  });
+  byId("search").addEventListener("input", showResults);
+  byId("search").addEventListener("keydown", (event) => {
+    const [first] = event.key === "Enter" ? search(event.target.value) : [];
+    if (first) select(first, { move: true });
+  });
+  byId("tab-overview").addEventListener("click", () => openTab("overview"));
+  byId("tab-details").addEventListener("click", () => openTab("details"));
+  byId("inspector-toggle").addEventListener("click", () => openTab(state.selected ? "details" : "overview"));
+  byId("close").addEventListener("click", () => {
+    byId("inspector").hidden = true;
+    byId("inspector-toggle").hidden = false;
+    if (state.isHome) goHome();
+    requestDraw();
+  });
+  for (const [button, target] of [["more", "summary"], ["hud-toggle", "hud"]]) {
+    byId(button).addEventListener("click", () => {
+      byId(button).setAttribute("aria-expanded", String(byId(target).classList.toggle("open")));
+      requestDraw();
+    });
+  }
+  byId("theme").addEventListener("click", (event) => setTheme(event.target.getAttribute("aria-pressed") !== "true"));
+  window.addEventListener("beforeprint", preparePrint);
+  new ResizeObserver(resize).observe(stage);
+}
+
+function resize() {
+  size = { width: Math.max(stage.clientWidth, 1), height: Math.max(stage.clientHeight, 1) };
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(size.width * ratio);
+  canvas.height = Math.round(size.height * ratio);
+  // As far as to a file that fills half of the stage.
+  const smallest = leaves.reduce((least, node) => Math.min(least, node.r), WORLD);
+  zoom.scaleExtent([0.1, Math.max(8, size.height / smallest / 4)]);
+  if (state.isHome) goHome({ isInstant: true });
+  draw();
+}
+
+showSummary();
+choice("filters", FILTERS, state.filter, (filter) => { state.filter = filter; });
+choice("lenses", LENSES, state.lens, (lens) => { state.lens = lens; showLegend(); });
+showLegend();
+showKinds();
+showOverview();
+showDetails();
+openTab("overview");
+listen();
+resize();
+</script>
+</body>
+</html>

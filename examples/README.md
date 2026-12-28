@@ -1,15 +1,9 @@
-# Examples (Engine package)
+# Examples
 
-This repository ships a minimal offline sample at
-`test-fixtures/sample-js-app` for `codestrata assess` smoke tests.
+| Example | What it is |
+| ------- | ---------- |
+| [`github-actions/codestrata-assess.yml`](github-actions/codestrata-assess.yml) | A workflow that assesses a repository and keeps the reports |
+| [`hosted-worker/`](hosted-worker/) | The image of our own hosted worker. You do not need it to use CodeStrata |
 
-Real-world showcases (for example Spring PetClinic, eShop, Laravel RealWorld)
-live in the separate public repository
-[codestrata-examples](https://github.com/CodeStrata/codestrata-examples) —
-manifests and fetch scripts only; upstream source is fetched on demand.
-
-CI sample workflow:
-[github-actions/codestrata-assess.yml](github-actions/codestrata-assess.yml).
-
-See also [docs/examples.md](../docs/examples.md) and the public portal
-[Examples](https://docs.codestrata.ai/community/examples).
+To try CodeStrata offline, use the sample in `test-fixtures/sample-js-app`. A workflow for pull requests is in
+[Check a change](../docs/pr-check.md#in-github-actions).

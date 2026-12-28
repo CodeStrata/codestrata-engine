@@ -1,1 +1,0 @@
-"""Test Intelligence domain tests."""

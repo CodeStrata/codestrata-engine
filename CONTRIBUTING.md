@@ -2,60 +2,41 @@
 
 Thanks for contributing to the Community Edition Engine.
 
-Full workflow: [docs/contributor-guide.md](docs/contributor-guide.md).  
-Public docs portal: [https://docs.codestrata.ai](https://docs.codestrata.ai).
+How to use CodeStrata is at [docs.codestrata.ai](https://docs.codestrata.ai).
 
 ## Development setup
 
-Requires Python 3.12+.
-
-From a `codestrata-engine` checkout:
+You need Python 3.12 or newer. From a clone of `codestrata-engine`:
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate   # Windows: .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -e ".[dev,mcp]"
+python -m pip install -e ".[dev]"
 ```
 
-Optional extras: `bedrock`, `openai`.
+## Checks
 
-## Quality gates
-
-Canonical contributor / Community Engine release checks (from `engine/`):
+Run these before you open a pull request:
 
 ```bash
+ruff check src tests
+ruff format --check src tests
+mypy --strict src
 pytest
-pytest tests/docs -q
-ruff check .
-mypy src
 ```
-
-Format changed files before review (`ruff format <paths>`). Full-tree
-`ruff format --check .` still reports historical debt outside the release gate;
-do not mass-reformat unrelated files solely to green the check.
-
-Monorepo maintainers also run `python scripts/verify_release.py` from the
-platform root (Engine-scoped ruff/mypy, then monorepo pytest excluding
-`network`).
 
 ## Guidelines
 
 * Prefer small, focused pull requests.
-* Deterministic analysis remains the source of truth; do not let AI invent
-  findings or recommendations.
-* Match existing package layout (`src/codestrata/…`, tests under `tests/`).
-* Do not commit secrets, `.env` files, or large generated `reports/` trees.
-* Update Engine docs under `docs/` when behavior or artifacts change.
-* Prefer a visibility HTML comment on new Markdown docs when useful:
-  `<!-- documentation-visibility: public-community|public-contributor|public-contract -->`.
+* The same code must always give the same result. Findings come from fixed rules, never from AI.
+* A security, suppression or dead code rule needs a test where it applies and one where it must not.
+* When something could not be checked, say so. It must never look clean.
+* The command line in [docs/cli.md](docs/cli.md) is a contract. A test compares it with the program.
+* Do not commit secrets, `.env` files or reports.
 * Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Community vs Platform
-
-This repository is the **Community Engine**. Commercial Platform capabilities
-(hosted control plane, organizational Knowledge Graph, portfolio/executive
-intelligence) are separate products and are not required to contribute here.
+This repository is generated from a private one. We bring an accepted pull request in there, and it comes back with the next
+export.
 
 ## Reporting security issues
 
@@ -63,5 +44,7 @@ See [SECURITY.md](SECURITY.md). Do not open public issues for vulnerabilities.
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the MIT
-License ([LICENSE](LICENSE)).
+CodeStrata Engine is licensed under the GNU AGPL-3.0-or-later ([LICENSE](LICENSE)), and also under a
+commercial license ([Dual Licensing](README.md#dual-licensing)). For both to stay possible, every
+contributor agrees to the [Contributor License Agreement](CLA.md) once: write its sentence in your
+first pull request. You keep the copyright to your work.

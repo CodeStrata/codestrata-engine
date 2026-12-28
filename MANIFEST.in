@@ -1,10 +1,11 @@
 include LICENSE
+include CLA.md
+include scripts/build_d3.sh
+include NOTICE
 include README.md
 include codestrata.toml
 include pyproject.toml
-recursive-include schemas **
-recursive-include examples **
-recursive-include src/codestrata/resources **
-recursive-include src/codestrata/application/rules *.yaml
-recursive-include src/codestrata/application/rules *.yml
+recursive-include examples/github-actions *.yml
+recursive-include src/codestrata/ingest/queries *.scm
+recursive-include src/codestrata/reporting/assets *
 global-exclude *.pyc __pycache__ .DS_Store

@@ -1,68 +1,22 @@
-# Privacy Policy (CodeStrata Community Edition)
+# Privacy (CodeStrata Engine)
 
-**Product:** CodeStrata Engine (Community Edition) and related Community clients  
-**Authoritative published page:** https://docs.codestrata.ai/security/privacy  
-**Default:** Community collection is **disabled**
+This page is about the command line from 0.4.0 on. The page for all CodeStrata products is
+https://docs.codestrata.ai/security/privacy.
 
-This file summarizes Engine-local privacy posture. The published docs page is
-the canonical Community / Engine product privacy authority.
+- **Your source code stays on your computer.** No command uses the network, an account or an API key.
+- **There is no telemetry.** The engine sends nothing about you, your code or your use. There is no setting for it,
+  because there is nothing to switch off.
+- **No AI service is called.**
+- **Nothing is published.** The reports are files on your disk, in `.codestrata/reports` or the folder that you name. Who
+  gets them is up to you.
+- **Credentials of well-known formats are masked** in the reports, the comments and the answers to coding agents. The unmasked values are
+  written only with `--write-secrets`, to `.codestrata/SECRETS.local.md`, which Git ignores.
 
-## Product consent (authoritative for `assess`)
+The reports hold the names of files and functions, findings, how often files changed in the history of Git, and who
+approved an exception and why. Look at them before you share a report about private code.
 
-| Topic | Detail |
-| --- | --- |
-| Default | Disabled / undecided — no Community collection |
-| Opt in (interactive) | Eligible interactive assess may prompt when undecided; Yes → **v2** (usage + assessment insights) |
-| Opt in (explicit) | `codestrata telemetry enable` → **v2 Yes** |
-| Opt out | `codestrata telemetry disable` |
-| Session bridge | `--telemetry-allow` does **not** create consent and cannot override Disabled |
-| Non-interactive / CI | Never prompts; durable v2 may emit approved streams without prompting |
-| Persistence | Engine-owned preference under `CODESTRATA_HOME` (shared with VS Code) |
+`codestrata mcp` answers the coding agent that started it. What that agent sends to its own provider is decided by the agent.
 
-Consent authorizes privacy-safe transmission eligibility. It is **not**
-permission to publish reports. After durable **v2 Yes**, production Community
-HTTP targets `https://api.codestrata.ai` when
-`CODESTRATA_COMMUNITY_CLIENT_CREDENTIAL` is set; otherwise transport stays
-unavailable.
+Versions up to 0.3.1 have optional telemetry, which is off by default. The documentation of v0.3.1 describes it.
 
-**Legacy v1:** lifecycle-only consent is never silently expanded to assessment
-intelligence — users are asked before broader v2 scope.
-
-Assessments and local reports under `.codestrata-artifacts/` work with
-collection off.
-
-## Never collected through Community telemetry / assessment intelligence
-
-Source code, file contents, snippets/evidence, absolute paths, repository
-name/URL/remote, credentials/API keys, git user identity, finding prose,
-exact internal package names, graph identifiers, prompts/responses, stack
-traces, report ID/URL.
-
-With **v2**, the Engine may send **privacy-safe aggregates** only (approved
-rule ID + severity + category + count, head confidence, categorical
-characteristics) — not individual rich findings.
-
-A **random (pseudonymous) installation UUID** may be used for first/repeat
-Insights analytics. Prefer that wording over absolute anonymity claims.
-
-Full detail: https://docs.codestrata.ai/security/privacy  
-Retention / deletion: https://docs.codestrata.ai/security/retention-and-deletion
-
-## Status
-
-```bash
-codestrata telemetry status
-codestrata telemetry status --json
-```
-
-## Contact
-
-Report privacy concerns privately using the process in `SECURITY.md`.
-
-## Related documentation
-
-- https://docs.codestrata.ai/reference/telemetry
-- https://docs.codestrata.ai/security/data-collection
-- https://docs.codestrata.ai/security/privacy
-- https://docs.codestrata.ai/architecture/community-cloud
-- https://docs.codestrata.ai/architecture/insights
+Report privacy concerns privately, as [SECURITY.md](SECURITY.md) describes.

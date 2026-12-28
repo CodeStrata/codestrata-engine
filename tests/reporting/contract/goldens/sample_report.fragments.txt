@@ -1,9 +1,0 @@
-id="attention-first"
-id="engineering-intelligence-summary"
-id="assessment-results"
-id="technology-inventory"
-id="security-intelligence"
-id="priority-actions"
-Current-code baseline
-Urgent rec
-A finding

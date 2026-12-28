@@ -1,29 +1,27 @@
 # Support
 
-Thanks for using **CodeStrata Community Edition**.
-
 ## How to get help
 
-1. Read [docs/quick-start.md](docs/quick-start.md) and
-   [docs/troubleshooting.md](docs/troubleshooting.md).
-2. Search [existing GitHub Issues](https://github.com/CodeStrata/codestrata-engine/issues).
-3. Open a new issue with:
-   * `codestrata version` output
-   * The exact command you ran (sanitize secrets)
-   * Expected vs actual behavior
+1. Run `codestrata doctor`. It checks Python, Git, the grammars, your settings and your exceptions.
+2. Read the [documentation](https://docs.codestrata.ai) and the [command line contract](docs/cli.md).
+3. Search the [existing issues](https://github.com/CodeStrata/codestrata-engine/issues).
+4. Open a new issue with:
+   * the output of `codestrata version`
+   * the exact command that you ran, without secrets
+   * what you expected and what happened
+
+Issues are public. Do not put source code, credentials or the address of a private repository in them.
 
 ## Security vulnerabilities
 
-Do **not** file public issues for security problems. Follow
-[SECURITY.md](SECURITY.md).
+Do **not** open a public issue for a security problem. Follow [SECURITY.md](SECURITY.md).
 
 ## Community guidelines
 
-Please follow the [Code of Conduct](CODE_OF_CONDUCT.md) in all interactions.
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Commercial / Enterprise inquiries
 
-Hosted Platform, portfolio governance, and Enterprise services are **not** part
-of Community Edition. See [docs/community-edition.md](docs/community-edition.md)
-for boundaries. For commercial questions, contact the maintainer via the GitHub
-profile linked from the repository.
+For a commercial license, a NIST evidence assessment or another commercial question, write to
+[ask@codestrata.ai](mailto:ask@codestrata.ai). [Dual Licensing](README.md#dual-licensing) says when you need a commercial
+license.

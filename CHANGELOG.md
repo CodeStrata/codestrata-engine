@@ -8,6 +8,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
+A new engine with fewer commands. It needs no configuration, no API key and no network.
+
+### Upgrade from 0.3
+
+* The reports are in `.codestrata/reports`, no longer in `.codestrata-artifacts`.
+* Remove the tables of 0.3 from `codestrata.toml`, such as `[ai]` and `[report]`. An old file stops with a message.
+* The VS Code extension has to be 0.3.0 or newer.
+* The license is now **AGPL-3.0-or-later**, or a commercial license. See *License* below.
+
+### Added
+
+* `codestrata assess` writes `report.html`, `assessment.json`, `assessment.sarif`,
+  `TOPOLOGY.html` and `topology.json`. The same code gives the same files. It has `--repo`, `--quiet`
+  and `--json-summary`, one line of JSON for programs.
+* `TOPOLOGY.html` is an interactive map of the code. It works offline, is light with a button for dark, and prints
+  on one page.
+* Code Health, hotspots from the history of Git, hidden couplings and dead code, also with `codestrata health`.
+  `codestrata next` shows what to fix first.
+* `codestrata pr-check` checks a pull request, a range, a diff file or what is
+  staged: risk, new findings, Code Health and signs of careless work. It writes
+  text, JSON, SARIF, or annotations and a comment for GitHub.
+* `--ingest-sarif` adds the results of CodeQL, SonarQube, Semgrep, Snyk or Trivy.
+* `codestrata exception propose|approve|check`. A person approves an exception, and it expires after at most a year.
+* `codestrata mcp` answers eight questions of coding agents (MCP). It needs
+  `pip install 'codestrata[mcp]'`.
+* `codestrata version` and `codestrata doctor`, which checks Python, Git, the
+  grammars, the configuration, the exceptions, the index and the `[mcp]` extra.
+* `codestrata topology --from topology.json --controls FILE` draws the map again with one
+  more lens from the file of another program.
+* `assessment.json` says for each rule how much it could look at (`looked_at`) and in
+  which languages it reads code (`languages`). So a rule that had nothing to read is not
+  mistaken for a clean result.
+* Licenses are read as SPDX expressions and checked against the official list
+  3.29.0. `codestrata assess --packages` reads the licenses of installed Python,
+  Java and .NET packages. An unknown license is never taken for an allowed one.
+* `docs/cli.md` is the contract of the command line for other programs.
+
+### Changed
+
+* The languages are JavaScript and TypeScript, Python, Java, C# and PHP.
+* `codestrata init` writes a small `codestrata.toml` and `.codestrata/exceptions.yaml`.
+
+### Removed
+
+* Telemetry, the AI providers, publishing of reports and reading a repository from its address.
+* Every command and option of 0.3 that is not in `docs/cli.md`, and the documentation and JSON schemas of 0.3.
+
+### License
+
+* Versions up to 0.3.1 stay under the MIT License. Scanning a repository does not change the
+  license of its code. Contributors agree to `CLA.md`.
+* The Report Output Exception in `LICENSE`: the generated reports can be shared and
+  hosted without the conditions of the AGPL, also when a modified engine wrote them.
+
 ## [0.3.1] - 2026-10-22
 
 ### Changed
@@ -22,19 +78,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`sha256 cd5eac6e9a8ff66d77b61e8523ee1d280c56d63082a4909902685b72471e008a`)
   as `data:image/svg+xml`. The 0.2.1 favicon was a PNG data URI. Report schema
   remains **1.2**.
-
-### Notes
-
-* Hosted workers consume unpublished wheel
-  `ab10df61c5bb3124dcce742f9465bb8acba4702be9d9704a5bd3a6b1c5c427fb`
-  built from source commit `51cf17da03076658a6e92038c784ad56b24f8ca0`.
-  That wheel is not the public GitHub Release. The latest GitHub Release
-  remains **v0.2.1**, and public `codestrata-engine` `main` remains **0.3.0**.
-* Hosted Try stays limited to the qualification recipient while public opening
-  is disabled.
-* The **0.3.0** section below keeps the publication status written for that
-  cut. PyPI later received **0.3.0**. This **0.3.1** section does not rewrite
-  that cut.
 
 ## [0.3.0] - 2026-10-08
 

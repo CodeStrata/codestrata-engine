@@ -4,11 +4,8 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 0.2.x   | Yes |
-| 0.1.x   | Best-effort until superseded |
-
-Older pre-release branches are unsupported unless noted in a GitHub Security
-Advisory.
+| 0.4.x   | Yes |
+| 0.3.x and older | No. Please upgrade to 0.4 |
 
 ## Reporting a vulnerability
 
@@ -33,24 +30,18 @@ You should receive an acknowledgment within **7 days**. We aim to provide a fix
 or mitigation timeline within **30 days** for confirmed issues in supported
 versions, then coordinate disclosure with you.
 
-## Scope notes for CodeStrata
+## What CodeStrata does with a repository
 
-* Never commit secrets, tokens, or `.env` files.
-* Configuration should reference credentials via environment variable names
-  (`token_env`), not embed secret values.
-* Reports and JSON artifacts must not include runtime credentials or absolute
-  host paths that expose private environments.
-* Community Edition **never executes** analyzed repository code and does not
-  import target modules.
-* External AI providers and Enterprise KG are **disabled by default**.
-* AI provider credentials, prompts, responses, and exact model IDs must remain
-  on the private execution path; see
-  [AI provider security boundaries](docs/ai-provider-security-boundaries.md).
+* It never runs, imports or installs the code that it reads.
+* It uses no network, and no command calls an AI service.
+* It masks credentials of well-known formats in its reports and answers. It cannot know every format, so look at a report
+  before you share it. Only `--write-secrets` writes what it found unmasked, to `.codestrata/SECRETS.local.md`, which Git
+  ignores.
+* The settings of a repository belong to its owner. For a repository that you do not trust, use `--no-config`.
+* No text in a change, a comment or a description switches a check off. Only an approved entry in
+  `.codestrata/exceptions.yaml` can, and it expires. `pr-check` uses the file from before the change. See
+  [Check a change](docs/pr-check.md#what-a-change-cannot-do).
+* The MCP tools can only propose an exception, and `codestrata exception approve` asks a person at a terminal. Neither can
+  stop someone who edits the file by hand, so review `.codestrata/exceptions.yaml` like code, for example with `CODEOWNERS`.
 
-## Related documentation
-
-* [Threat model](docs/security/threat-model.md) (includes hardening checklist)
-* [Security architecture](docs/security/architecture.md)
-* [AI provider security boundaries](docs/ai-provider-security-boundaries.md)
-* [MCP security](docs/mcp/security.md)
-* Public Community Cloud architecture: https://docs.codestrata.ai/architecture/community-cloud
+Please report it if CodeStrata does not behave like this.

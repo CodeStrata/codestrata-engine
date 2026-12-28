@@ -1,1 +1,0 @@
-"""Test synthesis test package."""

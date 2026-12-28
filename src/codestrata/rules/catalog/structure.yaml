@@ -1,0 +1,212 @@
+# Architecture, size and tests. All ids are those of v0.3.1.
+rules:
+  - id: architecture.boundary
+    title: Public API reaches into internal code
+    category: arch
+    severity: medium
+    confidence: medium
+    message: "This file of the api folder imports {target}, which is internal."
+    help: Use a public module, or move what is shared.
+    signal: api-uses-internal
+  - id: architecture.concentration
+    title: Most of the code is in one file
+    category: arch
+    severity: low
+    confidence: high
+    message: "{share} of all production code is in this file."
+    help: Split it by topic.
+    signal: concentration
+  - id: architecture.cycles
+    title: Files that import each other
+    category: arch
+    severity: medium
+    confidence: high
+    message: "{count} files import each other in a circle: {files}."
+    help: Move what they share into a file of its own.
+    signal: import-cycle
+  - id: architecture.fan-out
+    title: File that needs many others
+    category: arch
+    severity: low
+    confidence: high
+    message: "This file imports {count} other files of the repository. The limit is {limit}."
+    help: Split it, so that each part needs only a few.
+    signal: fan-out
+  - id: architecture.framework-leakage
+    title: Framework in the domain code
+    category: arch
+    severity: medium
+    confidence: medium
+    message: "This file is in the domain folder and uses {module}."
+    help: Keep the framework in an outer layer, so that the domain can change without it.
+    signal: framework-in-domain
+  - id: architecture.invalid-dependency-direction
+    title: Import against the declared layers
+    category: arch
+    severity: medium
+    confidence: high
+    message: "{layer} imports {target}, but {outer} is an outer layer."
+    help: Turn the dependency around, for example with an interface in the inner layer.
+    signal: layer-direction
+
+  - id: maintainability.hotspot
+    title: Complicated code that changes often
+    category: health
+    severity: info
+    confidence: high
+    evidence: git
+    message: "Complexity {complexity}, with {lines} lines changed in 12 months. It is one of the ten first hotspots."
+    help: Simplify this file before others.
+    signal: hotspot
+  - id: quality.clone_indicator
+    title: Copied code
+    category: health
+    severity: low
+    confidence: medium
+    message: Copied code.
+    help: Move it to one place.
+    same_as: health/copied-code
+  - id: quality.complexity
+    title: Function with many paths
+    category: health
+    severity: medium
+    confidence: high
+    controls: [CWE-1121]
+    message: "{name} has {value} paths. The limit is {limit}."
+    help: Split it, or return early.
+    measure: {of: function, measure: cyclomatic, above: 15}
+  - id: quality.nesting
+    title: Deeply nested code
+    category: health
+    severity: medium
+    confidence: high
+    controls: [CWE-1124]
+    message: "{name} is nested {value} levels deep. The limit is {limit}."
+    help: Return early, or move the inner part to a function.
+    measure: {of: function, measure: nesting_depth, above: 4}
+  - id: technical_debt.deep-nesting
+    title: Deeply nested code
+    category: health
+    severity: medium
+    confidence: high
+    message: Deeply nested code.
+    help: Return early.
+    same_as: quality.nesting
+  - id: technical_debt.excessive-branching
+    title: Function with many branches
+    category: health
+    severity: low
+    confidence: high
+    message: Function with many branches.
+    help: Split it.
+    same_as: quality.complexity
+  - id: technical_debt.excessive-parameters
+    title: Function with many parameters
+    category: health
+    severity: low
+    confidence: high
+    controls: [CWE-1064]
+    message: "{name} has {value} parameters. The limit is {limit}."
+    help: Group what belongs together in one object.
+    measure: {of: function, measure: params, above: 5}
+  - id: technical_debt.large-callable
+    title: Long function
+    category: health
+    severity: low
+    confidence: high
+    controls: [CWE-1080]
+    message: "{name} has {value} lines. The limit is {limit}."
+    help: Split it by step.
+    measure: {of: function, measure: lines, above: 80}
+  - id: technical_debt.oversized-type
+    title: Long class
+    category: health
+    severity: low
+    confidence: high
+    controls: [CWE-1080]
+    message: "{name} has {value} lines. The limit is {limit}."
+    help: Split it by topic.
+    measure: {of: class, measure: lines, above: 300}
+
+  - id: testing.disabled
+    title: Test that never runs
+    category: health
+    severity: low
+    confidence: high
+    controls: ["SSDF:PW.8"]
+    roles: [test]
+    message: "{name} switches this test off."
+    help: Fix the test or delete it.
+    sites:
+      - languages: [python]
+        mark: [pytest.mark.skip, unittest.skip]
+      - languages: [javascript, typescript]
+        call: [it.skip, test.skip, describe.skip, xit, xtest, xdescribe]
+      - languages: [java]
+        mark: [Disabled, Ignore]
+      - languages: [csharp]
+        mark: [Ignore]
+        pair: [Skip]
+      - languages: [php]
+        call: ["*markTestSkipped", "*markTestIncomplete"]
+  - id: testing.test-001
+    title: Test that never runs
+    category: health
+    severity: low
+    confidence: high
+    roles: [test]
+    message: Test that never runs.
+    help: Fix the test or delete it.
+    same_as: testing.disabled
+  - id: testing.test-002
+    title: Test file without tests
+    category: health
+    severity: low
+    confidence: medium
+    controls: ["SSDF:PW.8"]
+    roles: [test]
+    message: This file has the name of a test, but no test was found in it.
+    help: Add a test, or rename the file.
+    signal: test-file-without-tests
+  - id: testing.test-003
+    title: Test tool without tests
+    category: health
+    severity: medium
+    confidence: medium
+    evidence: config
+    controls: ["SSDF:PW.8"]
+    roles: [config]
+    message: "{tool} is declared, but there are no tests for it."
+    help: Add tests, or remove the package.
+    signal: test-tool-without-tests
+  - id: testing.ci_gap
+    title: Tests that CI does not run
+    category: health
+    severity: medium
+    confidence: medium
+    evidence: config
+    controls: ["SSDF:PW.8", "800-53:SA-11"]
+    roles: [config]
+    message: "{tool} is declared, but no CI workflow runs it."
+    help: Add a step that runs the tests.
+    signal: tests-not-in-ci
+  - id: testing.test-005
+    title: Coverage that CI does not measure
+    category: health
+    severity: low
+    confidence: medium
+    evidence: config
+    controls: ["SSDF:PW.8", "800-53:SA-11"]
+    roles: [config]
+    message: Coverage is set up, but no CI workflow measures it. This does not say how much is covered.
+    help: Measure the coverage in the step that runs the tests.
+    signal: coverage-not-in-ci
+  - id: quality.test_association
+    title: Code without a link to a test
+    category: health
+    severity: low
+    confidence: low
+    controls: ["SSDF:PW.8"]
+    message: "No test uses {count} of {total} production files with branches: {files}. This is no measurement of coverage."
+    help: Start with the hotspots among them.
+    signal: untested-files

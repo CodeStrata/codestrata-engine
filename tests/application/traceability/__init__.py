@@ -1,1 +1,0 @@
-"""Application traceability mapper tests."""

@@ -1,0 +1,509 @@
+# Places in code that are dangerous on their own. There is no analysis of where a value comes
+# from, so a rule asks for a text that is put together at run time and not for a proven attack.
+rules:
+  - id: security.command-injection
+    title: Shell command built at run time
+    category: security
+    severity: high
+    confidence: medium
+    controls: [CWE-78, "SSDF:PW.5", "800-53:SI-10"]
+    message: "{name} runs a shell command that is put together at run time."
+    help: Pass the program and its arguments as a list, without a shell.
+    sites:
+      - languages: [python]
+        call: [os.system, os.popen, subprocess.getoutput, subprocess.getstatusoutput, asyncio.create_subprocess_shell]
+        where: [{argument: 0, form: dynamic, lacks: 'shlex\.(?:quote|join)'}]
+      - languages: [python]
+        call: [subprocess.run, subprocess.call, subprocess.check_call, subprocess.check_output, subprocess.Popen]
+        where:
+          - {argument: shell, matches: '^True$'}
+          - {argument: 0, form: dynamic, lacks: 'shlex\.(?:quote|join)'}
+      - languages: [javascript, typescript]
+        call: [child_process.exec, child_process.execSync]
+        where: [{argument: 0, form: dynamic}]
+      - languages: [java]
+        call: ["*getRuntime().exec"]
+        where: [{argument: 0, form: built}]
+      - languages: [csharp]
+        call: [Process.Start, "*.Process.Start"]
+        where: [{argument: 1, form: built}]
+      - languages: [php]
+        call: [exec, shell_exec, system, passthru, popen, proc_open]
+        where: [{argument: 0, form: dynamic, lacks: '(?i)escapeshell(?:arg|cmd)'}]
+
+  - id: security.code-injection
+    title: Text run as code
+    category: security
+    severity: high
+    confidence: medium
+    controls: [CWE-95, "SSDF:PW.5", "800-53:SI-10"]
+    message: "{name} runs a text as code, and the text is not fixed."
+    help: Use a parser for the data, or a table of allowed functions.
+    sites:
+      - languages: [python]
+        call: [eval, exec, builtins.eval, builtins.exec]
+        where: [{argument: 0, form: dynamic, lacks: '^compile\('}]
+      - languages: [javascript, typescript]
+        call: [eval, window.eval, globalThis.eval, vm.runInThisContext, vm.runInNewContext]
+        where: [{argument: 0, form: dynamic}]
+      - languages: [javascript, typescript]
+        new: [Function]
+        where: [{argument: 0, form: dynamic}]
+      - languages: [php]
+        call: [eval, create_function, assert]
+        where: [{argument: 0, form: built}]
+      - languages: [php]
+        call: [eval]
+        where: [{argument: 0, form: dynamic}]
+      - languages: [java]
+        call: ["*engine.eval", "*Engine.eval"]
+        where: [{argument: 0, form: dynamic}]
+
+  - id: security.sql-injection
+    title: SQL statement put together from values
+    category: security
+    severity: high
+    confidence: medium
+    controls: [CWE-89, "SSDF:PW.5", "800-53:SI-10"]
+    message: "{name} gets an SQL statement with values put into its text."
+    help: Use placeholders, and pass the values as parameters.
+    sites:
+      - languages: [python]
+        call: ["*.execute", "*.executemany", "*.executescript", "*.raw", "sqlalchemy.text", "*.read_sql", "*.read_sql_query"]
+        where: [{argument: 0, form: built, matches: '(?is)\b(?:select\b.*\bfrom|insert\s+into|update\b.*\bset|delete\s+from|drop\s+(?:table|index|view)|alter\s+table|create\s+(?:table|index|view))\b'}]
+      - languages: [javascript, typescript]
+        call: ["*.query", "*.execute", "*.raw", "*.$queryRawUnsafe", "*.queryRawUnsafe", "*.executeRawUnsafe", "*.all", "*.run", "*.get"]
+        where: [{argument: 0, form: built, matches: '(?is)\b(?:select\b.*\bfrom|insert\s+into|update\b.*\bset|delete\s+from|drop\s+(?:table|index|view)|alter\s+table)\b'}]
+      - languages: [java]
+        call: ["*.executeQuery", "*.executeUpdate", "*.execute", "*.prepareStatement", "*.createQuery", "*.createNativeQuery", "*.queryForObject", "*.queryForList", "*.query"]
+        where: [{argument: 0, form: built, matches: '(?is)\b(?:select|from|insert\s+into|update\b.*\bset|delete\s+from|drop\s+table|alter\s+table)\b'}]
+      - languages: [csharp]
+        call: ["*.ExecuteSqlRaw", "*.ExecuteSqlRawAsync", "*.FromSqlRaw", "*.Query", "*.QueryAsync", "*.Execute", "*.ExecuteAsync"]
+        where: [{argument: 0, form: built, matches: '(?is)\b(?:select|from|insert\s+into|update\b.*\bset|delete\s+from|drop\s+table|alter\s+table|exec)\b'}]
+      - languages: [csharp]
+        new: ["*SqlCommand", "*OleDbCommand", "*OdbcCommand", "*OracleCommand"]
+        where: [{argument: 0, form: built}]
+      - languages: [csharp]
+        assign: ["*.CommandText", CommandText]
+        where: [{form: built}]
+      - languages: [php]
+        call: ["*.query", "*.exec", "*.prepare", "DB.raw", "DB.select", "DB.statement", "*.whereRaw"]
+        where: [{argument: 0, form: built, matches: '(?is)\b(?:select|from|insert\s+into|update\b.*\bset|delete\s+from|drop\s+table|alter\s+table|where)\b'}]
+      - languages: [php]
+        call: [mysqli_query, pg_query]
+        where: [{argument: 1, form: built}]
+      - languages: [php]
+        call: [mysql_query]
+        where: [{argument: 0, form: dynamic}]
+
+  - id: security.unsafe-deserialization
+    title: Data that can create any object
+    category: security
+    severity: high
+    confidence: medium
+    controls: [CWE-502, "SSDF:PW.5", "800-53:SI-10"]
+    message: "{name} can run code that is hidden in the data it reads."
+    help: Use a plain format such as JSON, or a safe loader that creates only simple values.
+    sites:
+      - languages: [python]
+        call: [pickle.load, pickle.loads, pickle.Unpickler, cPickle.load, cPickle.loads, dill.load, dill.loads, cloudpickle.load, cloudpickle.loads, marshal.load, marshal.loads, shelve.open, jsonpickle.decode, yaml.unsafe_load, yaml.full_load]
+      - languages: [python]
+        call: [yaml.load, yaml.load_all]
+        where: [{argument: any, lacks: 'Safe|BaseLoader'}]
+      - languages: [java]
+        new: [ObjectInputStream, java.io.ObjectInputStream, XMLDecoder, java.beans.XMLDecoder]
+      - languages: [csharp]
+        new: ["*BinaryFormatter", "*LosFormatter", "*SoapFormatter", "*NetDataContractSerializer", "*ObjectStateFormatter"]
+      - languages: [php]
+        call: [unserialize]
+        where:
+          - {argument: 0, form: dynamic}
+          - {argument: any, lacks: 'allowed_classes'}
+      - languages: [javascript, typescript]
+        call: [node-serialize.unserialize, serialize-javascript.deserialize]
+
+  - id: security.weak-hash
+    title: Hash that can be forged
+    category: security
+    severity: low
+    confidence: medium
+    controls: [CWE-328, "SSDF:PW.5", "800-53:SC-13"]
+    message: "{name} uses MD5 or SHA-1. Others can create data with the same hash."
+    help: Use SHA-256, or a slow hash such as Argon2 for passwords. In Python, usedforsecurity=False marks a harmless use.
+    sites:
+      - languages: [python]
+        call: [hashlib.md5, hashlib.sha1]
+        where: [{argument: any, lacks: 'usedforsecurity\s*=\s*False'}]
+      - languages: [python]
+        call: [hashlib.new]
+        where: [{argument: 0, matches: '(?i)^["''](?:md5|sha-?1)["'']$'}, {argument: any, lacks: 'usedforsecurity\s*=\s*False'}]
+      - languages: [javascript, typescript]
+        call: [crypto.createHash]
+        where: [{argument: 0, matches: '(?i)^["''`](?:md5|sha-?1)["''`]$'}]
+      - languages: [java]
+        call: ["*MessageDigest.getInstance"]
+        where: [{argument: 0, matches: '(?i)^"(?:md5|sha-?1)"$'}]
+      - languages: [java]
+        call: ["*DigestUtils.md5*", "*DigestUtils.sha1*"]
+      - languages: [csharp]
+        call: ["*MD5.Create", "*SHA1.Create", "*MD5.HashData", "*SHA1.HashData"]
+      - languages: [csharp]
+        new: ["*MD5CryptoServiceProvider", "*SHA1CryptoServiceProvider", "*SHA1Managed"]
+      - languages: [php]
+        call: [md5, sha1]
+        where: [{argument: 0, matches: '(?i)passw|secret|token'}]
+
+  - id: security.weak-cipher
+    title: Encryption that can be broken
+    category: security
+    severity: high
+    confidence: high
+    controls: [CWE-327, "SSDF:PW.5", "800-53:SC-13"]
+    message: "{name} uses a cipher or a mode that can be broken."
+    help: Use AES-GCM or ChaCha20-Poly1305 with a new nonce for each message.
+    sites:
+      - languages: [python]
+        call: ["*DES.new", "*DES3.new", "*ARC4.new", "*ARC2.new", "*Blowfish.new", "*modes.ECB", "*algorithms.TripleDES", "*algorithms.ARC4", "*algorithms.Blowfish"]
+      - languages: [python]
+        call: ["*AES.new"]
+        where: [{argument: 1, matches: 'MODE_ECB'}]
+      - languages: [javascript, typescript]
+        call: [crypto.createCipher, crypto.createDecipher]
+      - languages: [javascript, typescript]
+        call: [crypto.createCipheriv, crypto.createDecipheriv]
+        where: [{argument: 0, matches: '(?i)["''`](?:des|rc4|rc2|bf)|-ecb'}]
+      - languages: [java]
+        call: ["*Cipher.getInstance"]
+        where: [{argument: 0, matches: '(?i)^"(?:DES|DESede|RC4|RC2|ARCFOUR|Blowfish)(?:/|")|/ECB/|^"AES"$'}]
+      - languages: [csharp]
+        call: ["*DES.Create", "*TripleDES.Create", "*RC2.Create"]
+      - languages: [csharp]
+        new: ["*DESCryptoServiceProvider", "*RC2CryptoServiceProvider"]
+      - languages: [csharp]
+        assign: ["*Mode"]
+        where: [{matches: 'CipherMode\.ECB$'}]
+      - languages: [php]
+        call: [mcrypt_encrypt, mcrypt_decrypt]
+      - languages: [php]
+        call: [openssl_encrypt, openssl_decrypt]
+        where: [{argument: 1, matches: '(?i)-ecb|["''](?:des|rc4|rc2|bf)'}]
+
+  - id: security.tls-disabled-in-code
+    title: Certificates are not checked in code
+    category: security
+    severity: high
+    confidence: high
+    controls: [CWE-295, "SSDF:PW.5", "800-53:SC-8"]
+    message: "{name} switches off the check of certificates."
+    help: Remove this. For a private certificate authority, add its certificate instead.
+    sites:
+      - languages: [python]
+        call: ["requests.*", "httpx.*", "*.get", "*.post", "*.put", "*.patch", "*.delete", "*.request", "*.send"]
+        words: [verify]
+        where: [{argument: verify, matches: '^False$'}]
+      - languages: [python]
+        call: [ssl._create_unverified_context]
+      - languages: [python]
+        assign: ["*.verify", "*.check_hostname"]
+        where: [{matches: '^False$'}]
+      - languages: [python]
+        assign: ["*.verify_mode"]
+        where: [{matches: 'CERT_NONE$'}]
+      - languages: [javascript, typescript]
+        pair: [rejectUnauthorized]
+        assign: ["*.rejectUnauthorized"]
+        where: [{matches: '^false$'}]
+      - languages: [javascript, typescript]
+        assign: ["*NODE_TLS_REJECT_UNAUTHORIZED*"]
+        where: [{matches: '^["''`]?0["''`]?$'}]
+      - languages: [java]
+        new: ["*NoopHostnameVerifier", "*AllowAllHostnameVerifier", "*TrustAllStrategy"]
+      - languages: [java]
+        call: ["*etHostnameVerifier", "*etDefaultHostnameVerifier", "*etSSLHostnameVerifier"]
+        where: [{argument: 0, matches: '->\s*true$|NoopHostnameVerifier|ALLOW_ALL'}]
+      - languages: [csharp]
+        assign: ["*ServerCertificateCustomValidationCallback", "*ServerCertificateValidationCallback"]
+        where: [{matches: '(?s)=>\s*true$|=>\s*\{\s*return\s+true;|DangerousAcceptAny'}]
+      - languages: [php]
+        call: [curl_setopt]
+        where: [{argument: 1, matches: 'CURLOPT_SSL_VERIFY(?:PEER|HOST)'}, {argument: 2, matches: '(?i)^(?:false|0)$'}]
+      - languages: [php]
+        pair: [verify, verify_peer, CURLOPT_SSL_VERIFYPEER, CURLOPT_SSL_VERIFYHOST]
+        where: [{matches: '(?i)^(?:false|0)$'}]
+
+  - id: security.insecure-random
+    title: Secret that can be guessed
+    category: security
+    severity: medium
+    confidence: medium
+    controls: [CWE-338, "SSDF:PW.5", "800-53:SC-13"]
+    message: "{name} gets its value from random numbers that can be predicted."
+    help: Use the generator for secrets, such as `secrets` in Python or `crypto.randomBytes` in Node.js.
+    sites:
+      - languages: [python]
+        assign: ["*token", "*secret", "*password", "*nonce", "*salt", "*session_id", "*api_key", "*otp"]
+        words: [random]
+        where: [{matches: '\brandom\.(?!SystemRandom)[a-z]', lacks: 'SystemRandom|secrets\.|os\.urandom|np\.|numpy'}]
+      - languages: [javascript, typescript]
+        assign: ["*oken", "*ecret", "*assword", "*once", "*salt", "*essionId", "*piKey", "*otp"]
+        words: [random]
+        where: [{matches: '\bMath\.random\('}]
+      - languages: [java, csharp]
+        assign: ["*oken", "*ecret", "*assword", "*once", "*salt", "*essionId", "*piKey", "*otp"]
+        words: [random]
+        where: [{matches: '\bnew (?:java\.util\.)?Random\(|\bMath\.random\(|\brandom\.[nN]ext'}]
+        file_lacks: 'SecureRandom|RandomNumberGenerator'
+      - languages: [php]
+        assign: ["*token", "*secret", "*password", "*nonce", "*salt", "*otp"]
+        words: [rand, uniqid]
+        where: [{matches: '\b(?:mt_)?rand\(|\buniqid\('}]
+
+  - id: security.html-injection
+    title: Text put into a page as HTML
+    category: security
+    severity: medium
+    confidence: medium
+    controls: [CWE-79, "SSDF:PW.5", "800-53:SI-10"]
+    message: "{name} puts a text that is not fixed into the page as HTML."
+    help: Set it as text, or clean it with a library such as DOMPurify.
+    sites:
+      - languages: [javascript, typescript]
+        assign: ["*.innerHTML", "*.outerHTML"]
+        where: [{form: dynamic, lacks: '(?i)purify|sanitiz|escape|encode'}]
+      - languages: [javascript, typescript]
+        call: [document.write, document.writeln]
+        where: [{argument: 0, form: dynamic, lacks: '(?i)purify|sanitiz|escape|encode'}]
+      - languages: [javascript, typescript]
+        call: ["*.insertAdjacentHTML"]
+        where: [{argument: 1, form: dynamic, lacks: '(?i)purify|sanitiz|escape|encode'}]
+      - languages: [javascript, typescript]
+        pair: [__html]
+        where: [{form: dynamic, lacks: '(?i)purify|sanitiz|escape|encode|JSON\.stringify'}]
+      - languages: [python]
+        call: [markupsafe.Markup, flask.Markup, django.utils.safestring.mark_safe]
+        where: [{argument: 0, form: built}]
+      - languages: [php]
+        echo: ["*"]
+        words: [_GET, _POST, _REQUEST, _COOKIE]
+        where: [{matches: '\$_(?:GET|POST|REQUEST|COOKIE)\b', lacks: '(?i)htmlspecialchars|htmlentities|json_encode|intval|\(int\)|esc_|filter_|isset|empty|count\('}]
+
+  - id: security.file-inclusion
+    title: A visitor chooses the code file
+    category: security
+    severity: critical
+    confidence: high
+    controls: [CWE-98, "SSDF:PW.5", "800-53:SI-10"]
+    message: This includes a file whose name comes from the request.
+    help: Choose the file from a fixed list.
+    sites:
+      - languages: [php]
+        include: ["*"]
+        where: [{matches: '\$_(?:GET|POST|REQUEST|COOKIE)\b'}]
+
+  - id: security.path-traversal
+    title: A visitor chooses the file
+    category: security
+    severity: high
+    confidence: medium
+    controls: [CWE-22, "SSDF:PW.5", "800-53:SI-10"]
+    message: "{name} opens a file whose name comes from the request."
+    help: Use only the last part of the name, and check that the result is inside the allowed folder.
+    sites:
+      - languages: [python]
+        call: [open, io.open, flask.send_file, "*.FileResponse"]
+        where: [{argument: 0, matches: '\brequest\.(?:args|form|values|json|GET|POST|query_params|cookies)\b', lacks: 'secure_filename|basename'}]
+      - languages: [javascript, typescript]
+        call: ["fs.*", "fs/promises.*", "*.sendFile", "*.download"]
+        where: [{argument: 0, matches: '\b(?:req|request|ctx)\.(?:query|params|body|cookies)\b', lacks: 'basename'}]
+      - languages: [php]
+        call: [file_get_contents, fopen, readfile, file, unlink]
+        where: [{argument: 0, matches: '\$_(?:GET|POST|REQUEST|COOKIE)\b', lacks: '(?i)basename'}]
+
+  - id: security.server-side-request
+    title: A visitor chooses the address
+    category: security
+    severity: high
+    confidence: medium
+    controls: [CWE-918, "SSDF:PW.5", "800-53:SC-7"]
+    message: "{name} calls an address that comes from the request."
+    help: Allow only known hosts, and compare with that list after the address is parsed.
+    sites:
+      - languages: [python]
+        call: ["requests.*", "httpx.*", "urllib.request.urlopen"]
+        where: [{argument: 0, matches: '^\s*(?:flask\.)?request\.(?:args|form|values|json|GET|POST|query_params|get_json)\b'}]
+      - languages: [javascript, typescript]
+        call: [fetch, axios, "axios.*", "got", "got.*", "needle.*", "http.get", "https.get"]
+        where: [{argument: 0, matches: '^\s*(?:req|request|ctx)\.(?:query|params|body)\b'}]
+      - languages: [php]
+        call: [curl_init, file_get_contents]
+        where: [{argument: 0, matches: '^\s*\$_(?:GET|POST|REQUEST)\b'}]
+
+  - id: security.open-redirect
+    title: A visitor chooses where to go next
+    category: security
+    severity: medium
+    confidence: medium
+    controls: [CWE-601, "SSDF:PW.5"]
+    message: "{name} sends the browser to an address that comes from the request."
+    help: Allow only paths on this site, or a list of known hosts.
+    sites:
+      - languages: [python]
+        call: [flask.redirect, django.shortcuts.redirect, django.http.HttpResponseRedirect, "*.RedirectResponse"]
+        where: [{argument: 0, matches: '^\s*request\.(?:args|form|values|GET|POST|query_params)\b'}]
+      - languages: [javascript, typescript]
+        call: ["*.redirect"]
+        where: [{argument: 0, matches: '^\s*(?:req|request|ctx)\.(?:query|params|body)\b'}]
+      - languages: [php]
+        call: [header]
+        where: [{argument: 0, matches: '(?is)location:.*\$_(?:GET|POST|REQUEST)\b'}]
+
+  - id: security.insecure-temp-file
+    title: Name of a temporary file that others can take
+    category: security
+    severity: medium
+    confidence: high
+    controls: [CWE-377, "SSDF:PW.5"]
+    message: "{name} only returns a name, so another process can create the file first."
+    help: Use tempfile.mkstemp or tempfile.NamedTemporaryFile.
+    sites:
+      - languages: [python]
+        call: [tempfile.mktemp, os.tempnam, os.tmpnam]
+
+  - id: security.debug-server
+    title: Web server starts in debug mode
+    category: security
+    severity: high
+    confidence: medium
+    controls: [CWE-489, "SSDF:PW.9"]
+    message: "{name} starts with debug=True. The debugger of Flask lets visitors run code."
+    help: Read the mode from the environment, with off as the default.
+    sites:
+      - languages: [python]
+        call: ["*app.run", "*application.run", "*server.run", "*socketio.run"]
+        where: [{argument: debug, matches: '^True$'}]
+
+  - id: security.xml-external-entities
+    title: XML that can read files
+    category: security
+    severity: high
+    confidence: medium
+    controls: [CWE-611, "SSDF:PW.5", "800-53:SI-10"]
+    message: "{name} reads XML in a way that lets the document open files and addresses."
+    help: Switch off document types and external entities before parsing.
+    sites:
+      - languages: [python]
+        call: [lxml.etree.XMLParser]
+        where: [{argument: resolve_entities, matches: '^True$'}]
+      - languages: [java]
+        call: ["*DocumentBuilderFactory.newInstance", "*SAXParserFactory.newInstance", "*XMLInputFactory.newInstance", "*XMLInputFactory.newFactory"]
+        file_lacks: 'disallow-doctype-decl|SUPPORT_DTD|ACCESS_EXTERNAL_DTD|external-general-entities|FEATURE_SECURE_PROCESSING|IS_SUPPORTING_EXTERNAL_ENTITIES'
+      - languages: [csharp]
+        assign: ["*DtdProcessing"]
+        where: [{matches: 'DtdProcessing\.Parse$'}]
+      - languages: [csharp]
+        assign: ["*XmlResolver"]
+        where: [{matches: '^new XmlUrlResolver'}]
+      - languages: [php]
+        call: [simplexml_load_string, simplexml_load_file, "*.loadXML"]
+        where: [{argument: any, matches: 'LIBXML_NOENT'}]
+      - languages: [php]
+        call: [libxml_disable_entity_loader]
+        where: [{argument: 0, matches: '(?i)^false$'}]
+
+  - id: security.unverified-jwt
+    title: Token accepted without a check
+    category: security
+    severity: high
+    confidence: high
+    controls: [CWE-347, "SSDF:PW.5", "800-53:IA-5"]
+    message: "{name} accepts a signed token without checking its signature."
+    help: Check the signature with a fixed list of algorithms.
+    sites:
+      - languages: [python]
+        call: [jwt.decode, jose.jwt.decode]
+        where: [{argument: any, matches: '["'']verify_signature["'']\s*:\s*False|\bverify=False|["'']none["'']'}]
+      - languages: [javascript, typescript]
+        call: [jsonwebtoken.verify]
+        where: [{argument: any, matches: '["''`]none["''`]'}]
+      - languages: [csharp]
+        assign: ["*ValidateIssuerSigningKey", "*RequireSignedTokens"]
+        where: [{matches: '^false$'}]
+
+  - id: security.credential-in-code
+    title: Credential in the code
+    category: security
+    severity: high
+    confidence: medium
+    controls: [CWE-798, "SSDF:PS.1", "800-53:IA-5"]
+    is_secret: true
+    yields_to: [security.provider-token, security.private-key-material]
+    message: "{name} has a value that looks like a real credential."
+    help: Replace the credential, and read the new one from a secret store or the environment.
+    sites:
+      - languages: [python, javascript, typescript, java, csharp, php]
+        assign: ["*password", "*Password", "*PASSWORD", "*passwd", "*secret", "*Secret", "*SECRET", "*token", "*Token", "*TOKEN", "*api_key", "*apiKey", "*ApiKey", "*API_KEY", "*secret_key", "*secretKey", "*SECRET_KEY", "*access_key", "*accessKey", "*ACCESS_KEY", "*private_key", "*privateKey", "*PRIVATE_KEY"]
+        where: [{is_secret: true}]
+      - languages: [python, javascript, typescript, php]
+        pair: ["*password", "*Password", "*PASSWORD", "*passwd", "*secret", "*Secret", "*SECRET", "*token", "*Token", "*TOKEN", "*api_key", "*apiKey", "*API_KEY", "*secret_key", "*secretKey", "*SECRET_KEY", "*access_key", "*accessKey", "*private_key", "*privateKey"]
+        where: [{is_secret: true}]
+      - languages: [python]
+        call: ["*"]
+        words: [password, api_key, secret, token]
+        where: [{argument: password, is_secret: true}]
+      - languages: [python]
+        call: ["*"]
+        words: [api_key]
+        where: [{argument: api_key, is_secret: true}]
+
+  - id: security.insecure-cookie
+    title: Cookie without protection
+    category: security
+    severity: medium
+    confidence: medium
+    controls: [CWE-614, CWE-1004, "SSDF:PW.9"]
+    message: "{name} switches off the protection of a cookie."
+    help: Set both Secure and HttpOnly.
+    sites:
+      - languages: [python]
+        assign: [SESSION_COOKIE_SECURE, SESSION_COOKIE_HTTPONLY, CSRF_COOKIE_SECURE]
+        where: [{matches: '^False$'}]
+      - languages: [python]
+        call: ["*.set_cookie"]
+        where: [{argument: secure, matches: '^False$'}]
+      - languages: [python]
+        call: ["*.set_cookie"]
+        where: [{argument: httponly, matches: '^False$'}]
+      - languages: [javascript, typescript]
+        pair: [httpOnly]
+        where: [{matches: '^false$'}]
+      - languages: [javascript, typescript]
+        call: ["*.cookie"]
+        where: [{argument: any, matches: '\bsecure:\s*false\b'}]
+      - languages: [java]
+        call: ["*.setHttpOnly", "*.setSecure"]
+        where: [{argument: 0, matches: '^false$'}]
+      - languages: [csharp]
+        assign: ["*HttpOnly"]
+        where: [{matches: '^false$'}]
+
+  - id: security.world-writable
+    title: Everyone may change a file
+    category: security
+    severity: medium
+    confidence: high
+    controls: [CWE-732, "SSDF:PW.9", "800-53:AC-6"]
+    message: "{name} lets every user of the computer change the file."
+    help: Give rights only to the owner, for example 0o600 or 0o700.
+    sites:
+      - languages: [python]
+        call: [os.chmod, os.mkdir, os.makedirs, "*.chmod"]
+        where: [{argument: any, matches: '\b0o[0-7]?[0-7][0-7][2367]\b|S_IWOTH', lacks: '~'}]
+      - languages: [javascript, typescript]
+        call: [fs.chmod, fs.chmodSync, fs/promises.chmod]
+        where: [{argument: 1, matches: '[0-7][0-7][2367]["''`]?$'}]
+      - languages: [java]
+        call: ["*.setWritable"]
+        where: [{argument: 0, matches: '^true$'}, {argument: 1, matches: '^false$'}]
+      - languages: [php]
+        call: [chmod, mkdir]
+        where: [{argument: 1, matches: '^0[0-7][0-7][2367]$'}]

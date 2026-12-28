@@ -9,7 +9,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from verification.hosted_worker.release import (
     CANARY_COMPLETION_QUEUE,
     PRODUCTION_COMPLETION_QUEUE,
@@ -53,29 +52,80 @@ def _decide(**overrides: object) -> dict[str, str]:
 
 
 def test_published_030_is_retained_and_not_rebuilt() -> None:
-    decision = _decide(event="workflow_dispatch", requested_version="0.3.0", requested_sha256=QUALIFIED_WHEEL)
+    decision = _decide(
+        event="workflow_dispatch", requested_version="0.3.0", requested_sha256=QUALIFIED_WHEEL
+    )
     assert decision["action"] == "retain"
     assert decision["image"] == QUALIFIED_IMAGE
-    assert "docker build" not in (ENGINE / "verification" / "hosted_worker" / "workflow.py").read_text().split("def retain_image", 1)[1].split("def build_image", 1)[0]
+    assert (
+        "docker build"
+        not in (ENGINE / "verification" / "hosted_worker" / "workflow.py")
+        .read_text()
+        .split("def retain_image", 1)[1]
+        .split("def build_image", 1)[0]
+    )
 
 
 def test_prerelease_downgrade_and_repeat_do_not_deploy() -> None:
-    assert _decide(event="workflow_dispatch", requested_version="0.4.0rc1", requested_sha256="a" * 64)["reason"] == "prerelease"
-    assert _decide(event="workflow_dispatch", requested_version="0.3.0", requested_sha256=QUALIFIED_WHEEL, deployed_version="0.4.0")["reason"] == "downgrade"
-    assert _decide(event="workflow_dispatch", requested_version="0.4.0", requested_sha256="b" * 64, deployed_version="0.4.0")["action"] == "skip"
-    observed = _decide(pypi_versions=["0.4.0", "0.4.0a1"], pypi_sha256="b" * 64, rollout_enabled=False, deployed_version="0.3.0")
+    assert (
+        _decide(event="workflow_dispatch", requested_version="0.4.0rc1", requested_sha256="a" * 64)[
+            "reason"
+        ]
+        == "prerelease"
+    )
+    assert (
+        _decide(
+            event="workflow_dispatch",
+            requested_version="0.3.0",
+            requested_sha256=QUALIFIED_WHEEL,
+            deployed_version="0.4.0",
+        )["reason"]
+        == "downgrade"
+    )
+    assert (
+        _decide(
+            event="workflow_dispatch",
+            requested_version="0.4.0",
+            requested_sha256="b" * 64,
+            deployed_version="0.4.0",
+        )["action"]
+        == "skip"
+    )
+    observed = _decide(
+        pypi_versions=["0.4.0", "0.4.0a1"],
+        pypi_sha256="b" * 64,
+        rollout_enabled=False,
+        deployed_version="0.3.0",
+    )
     assert observed["action"] == "observe"
     assert observed["version"] == "0.4.0"
 
 
 def test_schedule_selects_the_newest_stable_version() -> None:
-    document = {"releases": {"0.3.0": [{"yanked": False}], "0.9.0rc1": [{"yanked": False}], "0.2.1": [{"yanked": True}]}}
+    document = {
+        "releases": {
+            "0.3.0": [{"yanked": False}],
+            "0.9.0rc1": [{"yanked": False}],
+            "0.2.1": [{"yanked": True}],
+        }
+    }
     assert listed_versions(document) == ["0.3.0", "0.9.0rc1"]
-    decision = _decide(pypi_versions=listed_versions(document), pypi_sha256=QUALIFIED_WHEEL, deployed_version="0.3.0")
+    decision = _decide(
+        pypi_versions=listed_versions(document),
+        pypi_sha256=QUALIFIED_WHEEL,
+        deployed_version="0.3.0",
+    )
     assert decision["action"] == "retain"
     assert decision["version"] == "0.3.0"
-    released = _decide(pypi_versions=["0.3.0", "0.4.0", "0.4.0b1"], pypi_sha256="c" * 64, deployed_version="0.3.0")
-    assert released == {"action": "release", "reason": "stable-upgrade", "version": "0.4.0", "wheel_sha256": "c" * 64}
+    released = _decide(
+        pypi_versions=["0.3.0", "0.4.0", "0.4.0b1"], pypi_sha256="c" * 64, deployed_version="0.3.0"
+    )
+    assert released == {
+        "action": "release",
+        "reason": "stable-upgrade",
+        "version": "0.4.0",
+        "wheel_sha256": "c" * 64,
+    }
 
 
 def test_trigger_digest_must_match_the_package_index() -> None:
@@ -114,7 +164,9 @@ def test_unverified_source_commit_is_not_provenance() -> None:
         provenance_record(
             version="0.4.0",
             wheel_sha256="d" * 64,
-            image=QUALIFIED_IMAGE.replace("ed95672fbcd1e6708ee179f9858577e652180781587499c2d1f9836ed08e6b44", "d" * 64),
+            image=QUALIFIED_IMAGE.replace(
+                "ed95672fbcd1e6708ee179f9858577e652180781587499c2d1f9836ed08e6b44", "d" * 64
+            ),
             build_identity={"run_id": "1"},
             source_commit="abc",
             source_verified=False,
@@ -122,7 +174,9 @@ def test_unverified_source_commit_is_not_provenance() -> None:
     record = provenance_record(
         version="0.4.0",
         wheel_sha256="d" * 64,
-        image=QUALIFIED_IMAGE.replace("ed95672fbcd1e6708ee179f9858577e652180781587499c2d1f9836ed08e6b44", "d" * 64),
+        image=QUALIFIED_IMAGE.replace(
+            "ed95672fbcd1e6708ee179f9858577e652180781587499c2d1f9836ed08e6b44", "d" * 64
+        ),
         build_identity={"run_id": "1"},
     )
     assert record["source_identity"] is None
@@ -137,9 +191,16 @@ def _task() -> dict:
     return {
         "family": "codestrata-launch-worker",
         "revision": 3,
-        "taskDefinitionArn": "arn:aws:ecs:us-west-2:373220260833:task-definition/codestrata-launch-worker:3",
+        "taskDefinitionArn": (
+            "arn:aws:ecs:us-west-2:373220260833:task-definition/codestrata-launch-worker:3"
+        ),
         "containerDefinitions": [
-            {"name": "setup", "image": "wrapper", "readonlyRootFilesystem": True, "mountPoints": mount},
+            {
+                "name": "setup",
+                "image": "wrapper",
+                "readonlyRootFilesystem": True,
+                "mountPoints": mount,
+            },
             {
                 "name": "engine",
                 "image": QUALIFIED_IMAGE,
@@ -148,13 +209,20 @@ def _task() -> dict:
                 "environment": [{"name": "HOME", "value": "/tmp"}],
                 "mountPoints": mount,
             },
-            {"name": "cleanup", "image": "wrapper", "readonlyRootFilesystem": True, "mountPoints": mount},
+            {
+                "name": "cleanup",
+                "image": "wrapper",
+                "readonlyRootFilesystem": True,
+                "mountPoints": mount,
+            },
         ],
     }
 
 
 def test_revision_changes_only_the_engine_digest_and_version_metadata() -> None:
-    image = QUALIFIED_IMAGE.replace("ed95672fbcd1e6708ee179f9858577e652180781587499c2d1f9836ed08e6b44", "e" * 64)
+    image = QUALIFIED_IMAGE.replace(
+        "ed95672fbcd1e6708ee179f9858577e652180781587499c2d1f9836ed08e6b44", "e" * 64
+    )
     revised = revise_task_definition(_task(), image=image, version="0.4.0", wheel_sha256="e" * 64)
     assert "revision" not in revised
     containers = {item["name"]: item for item in revised["containerDefinitions"]}
@@ -173,7 +241,10 @@ def test_revision_changes_only_the_engine_digest_and_version_metadata() -> None:
 def test_dispatcher_update_and_rollback_keep_the_previous_revision() -> None:
     previous = "arn:aws:ecs:us-west-2:373220260833:task-definition/codestrata-launch-worker:3"
     failed = "arn:aws:ecs:us-west-2:373220260833:task-definition/codestrata-launch-worker:4"
-    environment = {"CODESTRATA_HOSTED_TASK_DEFINITION": previous, "CODESTRATA_HOSTED_ECS_CLUSTER": "codestrata-launch-trial"}
+    environment = {
+        "CODESTRATA_HOSTED_TASK_DEFINITION": previous,
+        "CODESTRATA_HOSTED_ECS_CLUSTER": "codestrata-launch-trial",
+    }
     updated = with_task_definition(environment, failed)
     assert updated["CODESTRATA_HOSTED_ECS_CLUSTER"] == "codestrata-launch-trial"
     assert updated["CODESTRATA_HOSTED_TASK_DEFINITION"] == failed
@@ -191,7 +262,14 @@ def test_canary_requires_artifacts_and_completion() -> None:
             {"name": "cleanup", "exitCode": 0},
         ],
     }
-    assert canary_errors(task=task, message={"job_id": "canary-7", "engine_ok": True, "canonical_sha256": "a" * 64}, artifact_present=True) == []
+    assert (
+        canary_errors(
+            task=task,
+            message={"job_id": "canary-7", "engine_ok": True, "canonical_sha256": "a" * 64},
+            artifact_present=True,
+        )
+        == []
+    )
     assert "completion" in canary_errors(task=task, message=None, artifact_present=True)
     assert "engine" in canary_errors(
         task={"lastStatus": "STOPPED", "containers": [{"name": "engine", "exitCode": 1}]},
@@ -226,7 +304,7 @@ def test_workflow_is_not_a_source_push_and_keeps_roles_separate() -> None:
 
 @pytest.mark.skipif(
     not (ENGINE.parent / "public-export-manifest.yaml").is_file(),
-    reason="The PyPI publisher workflow belongs to the platform repository, outside the Engine export.",
+    reason="The PyPI publisher workflow is outside the Engine export.",
 )
 def test_platform_publisher_dispatch_is_manual_and_token_scoped() -> None:
     publisher = PUBLISHER.read_text(encoding="utf-8")
@@ -237,7 +315,11 @@ def test_platform_publisher_dispatch_is_manual_and_token_scoped() -> None:
 
 
 def test_actions_module_command_reaches_every_entrypoint(tmp_path: Path) -> None:
-    shutil.copytree(ENGINE / "verification", tmp_path / "verification", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copytree(
+        ENGINE / "verification",
+        tmp_path / "verification",
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
     aws = tmp_path / "bin"
     aws.mkdir()
     executable = aws / "aws"
@@ -356,9 +438,7 @@ def test_drill_promotes_only_the_qualified_image_and_restores_it() -> None:
     assert restored == [snapshot]
     assert restored[0]["dispatcher"] == live
     assert live_rollback_target(snapshot) == live
-    source = (ENGINE / "verification" / "hosted_worker" / "release.py").read_text(
-        encoding="utf-8"
-    )
+    source = (ENGINE / "verification" / "hosted_worker" / "release.py").read_text(encoding="utf-8")
     workflow = (ENGINE / "verification" / "hosted_worker" / "workflow.py").read_text(
         encoding="utf-8"
     )

@@ -1,0 +1,88 @@
+# Dependencies. All ids are those of v0.3.1.
+rules:
+  - id: dependency.conflicting-exact-versions
+    title: Two versions of one package
+    category: supply_chain
+    severity: high
+    confidence: high
+    evidence: config
+    controls: [CWE-1104, "SSDF:PW.4"]
+    roles: [config]
+    message: "{package} is declared with the versions {versions} in one file."
+    help: Keep one version.
+    signal: dependency-conflict
+  - id: dependency.duplicate-declaration
+    title: Package declared twice
+    category: supply_chain
+    severity: low
+    confidence: high
+    evidence: config
+    controls: ["SSDF:PW.4"]
+    roles: [config]
+    message: "{package} is declared {count} times in one file."
+    help: Remove the copies.
+    signal: dependency-duplicate
+  - id: dependency.mutable-version
+    title: Version that can change
+    category: supply_chain
+    severity: medium
+    confidence: high
+    evidence: config
+    controls: [CWE-829, "SSDF:PW.4", "800-53:SR-3"]
+    roles: [config]
+    message: "{package} asks for {requirement}, which can be other code tomorrow."
+    help: Write an exact version or a commit, or add a lock file.
+    signal: dependency-mutable
+  - id: dependency.unbounded-requirement
+    title: Package without a version
+    category: supply_chain
+    severity: medium
+    confidence: high
+    evidence: config
+    controls: [CWE-1104, "SSDF:PW.4", "800-53:SR-3"]
+    roles: [config]
+    message: "{package} has no version, and no lock file sets one."
+    help: Set a range with an upper limit, or add a lock file.
+    signal: dependency-unbounded
+  - id: dependency.unresolved-version
+    title: Version from a property that does not exist
+    category: supply_chain
+    severity: medium
+    confidence: high
+    evidence: config
+    controls: ["SSDF:PW.4"]
+    roles: [config]
+    message: "{package} asks for {requirement}, and nothing defines it."
+    help: Define the property, or write the version.
+    signal: dependency-unresolved
+  - id: license.disallowed
+    title: License that the policy forbids
+    category: supply_chain
+    severity: medium
+    confidence: medium
+    evidence: config
+    controls: ["SSDF:PW.4"]
+    roles: [config]
+    message: "{package} {version} has the license {license}, which codestrata.toml does not allow. This is no legal advice."
+    help: Replace the package, or let the owner of the policy decide.
+    signal: license-disallowed
+  - id: security.known_vulnerability
+    title: Package with a known vulnerability
+    category: supply_chain
+    severity: high
+    confidence: high
+    evidence: config
+    controls: [CWE-1395, "SSDF:RV.1", "800-53:SI-2"]
+    message: A package has a known vulnerability.
+    help: Update the package.
+    unavailable: it needs a list of vulnerabilities; pass a SARIF file of Trivy or Snyk with --ingest-sarif
+  - id: maintainability.dependency_age
+    title: Package that is years behind
+    category: supply_chain
+    severity: low
+    confidence: medium
+    evidence: config
+    controls: [CWE-1104, "SSDF:PW.4"]
+    message: A package is older than 730 days.
+    help: Update the package.
+    unavailable: it needs release dates from a package registry, and CodeStrata does not use the network

@@ -1,6 +1,3 @@
-"""CodeStrata."""
+"""CodeStrata Engine."""
 
-__version__ = "0.3.1"
-
-# Deterministic analyzer/ruleset schema version for scan comparison metadata.
-RULESET_VERSION = "1.2.0"
+__version__ = "0.4.0"
