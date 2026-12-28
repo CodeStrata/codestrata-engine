@@ -1,8 +1,13 @@
 # CodeStrata Engine (Community Edition)
 
+**Engineering decisions grounded in code.**
+
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](#dual-licensing)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
+[![Edition: Community](https://img.shields.io/badge/edition-Community-brightgreen.svg)](#how-codestrata-fits-together)
+[![PyPI](https://img.shields.io/pypi/v/codestrata?label=PyPI&color=blue)](https://pypi.org/project/codestrata/)
 [![Install CodeStrata for VS Code](https://img.shields.io/badge/Install-CodeStrata%20for%20VS%20Code-007ACC?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=CodeStrataAI.codestrata-assessment)
+[![Try online](https://img.shields.io/badge/Try%20online-codestrata.ai%2Ftry-0b3f3f)](https://codestrata.ai/try/)
 
 CodeStrata reads a repository and shows where its risk is: code health, hotspots in the history of Git, findings with
 their evidence, and an interactive map. It also checks pull requests and answers coding agents.
@@ -12,6 +17,17 @@ their evidence, and an interactive map. It also checks pull requests and answers
 - **It says what it does not know.** A file that could not be read or a rule that had nothing to look at is reported, and
   never counts as clean.
 - **It never runs the code that it reads.**
+
+To see it without installing anything, [scan a public GitHub repository online](https://codestrata.ai/try/). That scan
+runs on the servers of CodeStrata, not on your computer.
+
+## Why CodeStrata?
+
+| You | Your question | What you get |
+| --- | ------------- | ------------ |
+| **Write code** | Does my change make things worse, and what should I fix first? | `codestrata pr-check` before a commit or in CI, `codestrata next`, and answers for your coding agent over MCP |
+| **Lead a team** | Where is the risk, and which files keep changing? | Code Health, the hotspots in the history of Git, and a map that you can open in a meeting |
+| **Answer to auditors** | What does the code show, and who accepted the rest? | Findings that name NIST controls, and exceptions with an approver, a reason and a last day |
 
 ## Quick start
 
@@ -72,9 +88,14 @@ To try it on a sample, clone this repository and run `codestrata assess test-fix
 | Help | [SUPPORT.md](SUPPORT.md) |
 | Report a security problem | [SECURITY.md](SECURITY.md) |
 
-There is also an extension for
-[VS Code](https://marketplace.visualstudio.com/items?itemName=CodeStrataAI.codestrata-assessment). It uses the command line,
-so install that first.
+## How CodeStrata fits together
+
+| Part | What it does | How to get it |
+| ---- | ------------ | ------------- |
+| **CodeStrata Engine** (this repository) | The command line, the reports, the map, `pr-check` and the MCP server | Free under the AGPL, or with a [commercial license](#dual-licensing) |
+| **[VS Code extension](https://marketplace.visualstudio.com/items?itemName=CodeStrataAI.codestrata-assessment)** | Shows in the editor what the engine found. It uses the command line, so install that first. This engine needs version 0.3.0 or newer of the extension | Visual Studio Marketplace |
+| **[Try online](https://codestrata.ai/try/)** | Scans a public GitHub repository without an installation | Free for the Code Health & Architecture Map and the NIST AI RMF scan |
+| **NIST evidence assessment** | Both scans, with a verdict per control and files for your auditor | With an access code, [ask@codestrata.ai](mailto:ask@codestrata.ai) |
 
 ## Evidence for NIST
 
