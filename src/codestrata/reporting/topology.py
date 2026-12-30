@@ -219,7 +219,7 @@ def _read_controls(controls: Mapping[str, Any]) -> dict[str, Any]:
             {
                 "name": _shown(f"{framework['name']} {framework['version']}"),
                 "counts": {
-                    _shown(word): _count(count) for word, count in framework["counts"].items()
+                    _words(word): _count(count) for word, count in framework["counts"].items()
                 },
             }
             for framework in controls["frameworks"]
@@ -232,6 +232,14 @@ def _count(number: Any) -> int:
     if type(number) is not int or number < 0:
         raise TypeError
     return number
+
+
+def _words(name: Any) -> str:
+    """A constant such as `NOT_CHECKED` in words. Any other text stays as it is."""
+
+    text = _shown(name)
+    is_constant = re.fullmatch(r"[A-Z]+(?:_[A-Z]+)*", text)
+    return text.replace("_", " ").capitalize() if is_constant else text
 
 
 def _shown(text: Any) -> str:

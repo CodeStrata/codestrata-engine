@@ -19,8 +19,7 @@ header > div { display: flex; gap: var(--cs-space-l); align-items: center; }
 header svg { width: 56px; height: 56px; padding: 4px; flex: none; background: var(--cs-mark-bg); border-radius: 10px; }
 header h1 { margin: 0; font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
 header p { margin: 4px 0 0; color: var(--cs-muted); }
-.theme { margin-left: auto; flex: none; display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.theme input { margin: 0; accent-color: var(--cs-link); }
+.cs-dark { margin-left: auto; }
 nav { margin-bottom: var(--cs-space-xl); display: flex; flex-wrap: wrap; gap: var(--cs-space-xs) var(--cs-space-l); }
 a { color: var(--cs-link); }
 section { margin-bottom: var(--cs-space-2xl); }
@@ -51,7 +50,7 @@ thead th { border-top: 0; color: var(--cs-muted); font-weight: 500; white-space:
 details { background: var(--cs-paper); border: 1px solid var(--cs-line); border-radius: var(--cs-radius-s); margin-bottom: var(--cs-space-s); }
 summary { cursor: pointer; padding: var(--cs-space-s) var(--cs-space-m); }
 summary .count { color: var(--cs-muted); }
-summary:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--cs-focus); outline-offset: 2px; }
+summary:focus-visible, a:focus-visible { outline: 2px solid var(--cs-focus); outline-offset: 2px; }
 details > p { margin: 0; padding: 0 var(--cs-space-m) var(--cs-space-s); color: var(--cs-muted); }
 td:has(> code:only-child) { min-width: 260px; }
 td .mono { color: var(--cs-muted); display: block; }
@@ -62,7 +61,7 @@ footer { color: var(--cs-muted); font-size: 13px; }
   details::details-content { content-visibility: visible; block-size: auto; }
   header svg { background: none; padding: 0; }
   header svg g { fill: var(--cs-brand-800); }
-  nav, .theme { display: none; }
+  nav, .cs-dark { display: none; }
   body { font-size: 11px; }
   header > div, main, footer { max-width: none; padding: var(--cs-space-s) 0; }
   tr, .tiles > div { break-inside: avoid; }
@@ -77,7 +76,7 @@ footer { color: var(--cs-muted); font-size: 13px; }
 <header><div>{{ logo }}<div>
 <h1>{{ repository.name }}</h1>
 <p>CodeStrata assessment{% if repository.commit %} of commit <code>{{ repository.commit[:12] }}</code>{% endif %}, engine {{ engine.engine_version }}</p>
-</div><label class="theme"><input type="checkbox" class="cs-dark" autocomplete="off"> Dark</label></div></header>
+</div><input type="checkbox" role="switch" class="cs-dark" aria-label="Dark theme" title="Dark theme" autocomplete="off"></div></header>
 <main>
 <nav aria-label="Sections"><a href="#next">Fix first</a><a href="#health">Code Health</a><a href="#hotspots">Hotspots</a><a href="#findings">Findings</a><a href="#exceptions">Exceptions</a><a href="#rules">What was checked</a><a href="TOPOLOGY.html">Map</a></nav>
 {% set summary = engine.summary %}

@@ -360,6 +360,14 @@ def test_the_page_has_the_logo_and_every_lens_and_filter() -> None:
         assert f'label: "{label}"' in page
 
 
+def test_the_map_starts_without_links() -> None:
+    page = render_topology({"root": {}})
+    assert "kinds: new Set()," in page
+    assert "isCoupled: false," in page
+    assert '"aria-pressed": "false"' in page
+    assert '"Hidden couplings"' in page
+
+
 def test_no_marker_is_left_and_no_color_is_made_up() -> None:
     page = render_topology({"root": {}})
     assert not re.search(r"__[A-Z0-9_]+__", page)
@@ -407,7 +415,8 @@ def test_the_marks_of_the_light_map_can_be_seen_and_told_apart() -> None:
 def test_the_map_is_light_until_someone_chooses_dark() -> None:
     page = render_topology({"root": {}})
     assert '<html lang="en" class="cs-theme-light cs-map">' in page
-    assert '<button id="theme" class="pill" aria-pressed="false">Dark</button>' in page
+    switch = '<input id="theme" type="checkbox" role="switch" class="cs-dark"'
+    assert switch in page and "checked>" not in page
     # A sandboxed frame has no storage, and a try to use it would stop the script.
     assert not re.search(r"localStorage|sessionStorage|document\.cookie", page)
 
@@ -456,6 +465,15 @@ def test_a_controls_file_adds_a_lens_in_its_own_words(tmp_path: Path) -> None:
     assert found["title"] == "House"
     assert found["frameworks"] == [{"name": "Rules 1", "counts": {"bad": 2, "good": 0}}]
     assert "controls" not in data_of(render_topology(topology))
+
+
+def test_constants_in_a_controls_file_are_shown_as_words(tmp_path: Path) -> None:
+    with indexed(tmp_path, {"a.py": "x = 1\n"}) as index:
+        topology = build_topology(index, "Shop", "abc")
+    counts = {"NOT_YET_SEEN": 3, "BAD": 1, "Half Done": 2, "a_name": 4, "X_": 5}
+    given = controls() | {"frameworks": [{"name": "Rules", "version": "1", "counts": counts}]}
+    found = data_of(redraw(topology, given))["controls"]["frameworks"][0]["counts"]
+    assert found == {"Not yet seen": 3, "Bad": 1, "Half Done": 2, "a_name": 4, "X_": 5}
 
 
 def test_a_hostile_controls_file_cannot_leave_the_data(tmp_path: Path) -> None:

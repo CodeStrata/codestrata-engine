@@ -136,6 +136,21 @@ def test_the_kind_of_a_value(value: str, expected: ValueKind) -> None:
         ("Server=a;Pwd=b8c9;", "db", ValueKind.LITERAL),
         ("Server=a;Pwd=${PWD};", "db", ValueKind.REFERENCE),
         ("postgres://me:s3cr3t@host/db", "url", ValueKind.LITERAL),
+        # The name of a color in a design system: both the key and the value must say so.
+        ("brand_500", "accent_token", None),
+        ("colors.brand_500", "dark_background_token", None),
+        ("spacing-4", "theme.borderToken", None),
+        ("brand_500", "auth_token", ValueKind.LITERAL),
+        ("brand_500", "token", ValueKind.LITERAL),
+        ("brand_500", "color.token", ValueKind.LITERAL),
+        ("brand_500", "background_token_secret", ValueKind.LITERAL),
+        ("brand_500", "color_password", ValueKind.LITERAL),
+        ("9f8e7d6c5b4a39281706", "accent_token", ValueKind.LITERAL),
+        ("tr0ub4dor", "accent_token", ValueKind.LITERAL),
+        ("hunter2", "accent_token", ValueKind.LITERAL),
+        ("ghp_a1B2c3D4", "accent_token", ValueKind.LITERAL),
+        ("brand_500_9f8e7d", "accent_token", ValueKind.LITERAL),
+        ("brand_20261229", "accent_token", ValueKind.LITERAL),
     ],
 )
 def test_what_counts_as_a_credential(value: str, key: str, expected: ValueKind | None) -> None:

@@ -200,18 +200,20 @@ def _average(health: Mapping[str, FileHealth], lines: Mapping[str, int]) -> floa
 
 
 def _coverage(index: Index, ingested: IngestResult, config: Config) -> dict[str, Any]:
-    def counts(column: str) -> dict[str, int]:
-        rows = index.connection.execute(
-            f"SELECT coalesce({column}, 'other'), count(*) FROM files GROUP BY 1 ORDER BY 1"
+    counts: dict[str, dict[str, int]] = {
+        column: dict(
+            index.connection.execute(
+                f"SELECT coalesce({column}, 'other'), count(*) FROM files GROUP BY 1 ORDER BY 1"
+            ).fetchall()
         )
-        return dict(rows.fetchall())
-
+        for column in ("role", "language", "parse_status")
+    }
     skipped = Counter(item.reason for item in ingested.skipped)
     return {
         "files": ingested.files,
-        "by_role": counts("role"),
-        "by_language": counts("language"),
-        "by_parse_status": counts("parse_status"),
+        "by_role": counts["role"],
+        "by_language": counts["language"],
+        "by_parse_status": counts["parse_status"],
         "without_grammar": dict(
             index.connection.execute(
                 "SELECT language, count(*) FROM files WHERE parse_status = 'unsupported' "

@@ -76,7 +76,7 @@ _GENERATED_NAME = re.compile(
 )
 _TEST = frozenset(
     "__fixtures__ __mocks__ __tests__ e2e examples fixture fixtures mock mocks samples spec "
-    "specs test testdata testing tests".split()
+    "specs test test-fixtures test_fixtures testdata testing tests".split()
 )
 # Case matters for the Java, C# and PHP names: `Latest.java` is not a test.
 _TEST_NAME = re.compile(

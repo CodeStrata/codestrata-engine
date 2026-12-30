@@ -20,6 +20,7 @@ from tree_sitter import Node, Query
 
 from codestrata.ingest.parser import language_of, matches, parse_source
 from codestrata.ingest.traverse import detect_language
+from codestrata.rules.fixed import FixedValues
 
 _QUERIES = Path(__file__).parent / "queries"
 _FILES = {
@@ -177,6 +178,14 @@ def _description_query() -> Query:
     return Query(language_of("python"), "(expression_statement . (string) @comment .)")
 
 
+@cache
+def _class_query() -> Query:
+    return Query(
+        language_of("python"),
+        "(class_definition name: (_) @name superclasses: (argument_list)? @bases)",
+    )
+
+
 class CodeSites:
     """The sites of one file. The nodes stay valid as long as this object."""
 
@@ -302,7 +311,45 @@ class CodeSites:
             return self._is_constant(node)
         if form is Form.DYNAMIC:
             return not self._is_constant(node)
-        return self._is_built(node)
+        return self._is_built(node) and not (
+            self._language == "python" and self._fixed_values.is_fixed(node)
+        )
+
+    @cached_property
+    def _fixed_values(self) -> FixedValues:
+        return FixedValues(self._tree.root_node, self._seconds)
+
+    def is_class_like(self, node: Node, pattern: str, seen: frozenset[str] = frozenset()) -> bool:
+        """Whether a value is a class with such a name.
+
+        For a class of this file, all its bases must be, because its own name proves nothing.
+        """
+
+        name = self.code(node).strip()
+        defined = self._classes.get(name)
+        if defined is None:
+            return re.search(pattern, name) is not None
+        bases = [base for one in defined for base in one]
+        return (
+            name not in seen
+            and all(defined)
+            and all(self.is_class_like(base, pattern, seen | {name}) for base in bases)
+        )
+
+    @cached_property
+    def _classes(self) -> dict[str, list[list[Node]]]:
+        """The classes of a Python file, each with the bases of every definition."""
+
+        found: dict[str, list[list[Node]]] = {}
+        if self._language != "python":
+            return found
+        deadline = time.monotonic() + self._seconds
+        for _, captures in matches(_class_query(), self._tree, deadline):
+            bases = captures["bases"][0].named_children if "bases" in captures else []
+            found.setdefault(self._name(captures["name"][0]), []).append(
+                [base for base in bases if base.type not in {"comment", "keyword_argument"}]
+            )
+        return found
 
     def origin(self, node: Node, line: int) -> Node:
         return self._origin(node, line)

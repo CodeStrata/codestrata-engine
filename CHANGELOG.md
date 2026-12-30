@@ -8,6 +8,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-29
+
+The commands, their options and the files are the same as in 0.4.0.
+
+### Changed
+
+* The map starts without the links between files. They show for the file or folder you point at or click, and a
+  switch draws them for the whole map.
+* `report.html` and `TOPOLOGY.html` have the same switch between light and dark as docs.codestrata.ai.
+* The package names its license in the current form, `AGPL-3.0-or-later`. The license itself is the same.
+* The links in the README also work on PyPI.
+
+### Fixed
+
+* The rule for SQL injection no longer reports a Python statement that is put together only from names in the code
+  itself, such as a loop over fixed table names. Parameters and everything else it cannot follow are still reported.
+* The rule for unsafe deserialization judges a YAML loader of the same file by its base classes. So a loader based on
+  `SafeLoader` is no longer reported, and an unsafe one that only has "Safe" in its name is.
+  A loader of another file counts as safe only when it is called `SafeLoader`, `CSafeLoader`, `BaseLoader` or
+  `CBaseLoader`.
+* The rule for credentials in configuration files no longer reports the name of a color or a size in a design system,
+  such as `accent_token: brand_500`. Any other value of such a key is still reported.
+* The folders `test-fixtures` and `test_fixtures` count as tests, as `fixtures` does. So their packages are no longer
+  in the list of dependencies, and their code does not count as production code.
+* The map shows the words of a controls file such as `NOT_CHECKED` as "Not checked".
+
+### Removed
+
+* From the repository, not from the package: the release workflow of our old hosted worker, its checks and its image.
+
 ## [0.4.0] - 2026-12-28
 
 A new engine with fewer commands. It needs no configuration, no API key and no network.

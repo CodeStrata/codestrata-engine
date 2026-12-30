@@ -64,7 +64,7 @@ To try it on a sample, clone this repository and run `codestrata assess test-fix
 | `codestrata mcp` | Answers coding agents over MCP. It needs `pip install 'codestrata[mcp]'` |
 | `codestrata init`, `doctor`, `version` | Write the optional settings, check the setup, show the versions |
 
-[docs/cli.md](docs/cli.md) has every option, the exit codes and the JSON for programs.
+[docs/cli.md](https://github.com/CodeStrata/codestrata-engine/blob/main/docs/cli.md) has every option, the exit codes and the JSON for programs.
 
 `codestrata assess --ingest-sarif FILE` adds the results of CodeQL, SonarQube, Semgrep, Snyk or Trivy to the report.
 
@@ -80,13 +80,13 @@ To try it on a sample, clone this repository and run `codestrata assess test-fix
 | Topic | Where |
 | ----- | ----- |
 | Install, first assessment, how to read the report and the map | [docs.codestrata.ai](https://docs.codestrata.ai) |
-| Command line contract | [docs/cli.md](docs/cli.md) |
-| Check a change, also in GitHub Actions | [docs/pr-check.md](docs/pr-check.md) |
-| Coding agents (MCP) | [docs/mcp-for-agents.md](docs/mcp-for-agents.md) |
-| What changed, and how to upgrade from 0.3 | [CHANGELOG.md](CHANGELOG.md) |
-| Privacy | [PRIVACY.md](PRIVACY.md) |
-| Help | [SUPPORT.md](SUPPORT.md) |
-| Report a security problem | [SECURITY.md](SECURITY.md) |
+| Command line contract | [docs/cli.md](https://github.com/CodeStrata/codestrata-engine/blob/main/docs/cli.md) |
+| Check a change, also in GitHub Actions | [docs/pr-check.md](https://github.com/CodeStrata/codestrata-engine/blob/main/docs/pr-check.md) |
+| Coding agents (MCP) | [docs/mcp-for-agents.md](https://github.com/CodeStrata/codestrata-engine/blob/main/docs/mcp-for-agents.md) |
+| What changed, and how to upgrade from 0.3 | [CHANGELOG.md](https://github.com/CodeStrata/codestrata-engine/blob/main/CHANGELOG.md) |
+| Privacy | [PRIVACY.md](https://github.com/CodeStrata/codestrata-engine/blob/main/PRIVACY.md) |
+| Help | [SUPPORT.md](https://github.com/CodeStrata/codestrata-engine/blob/main/SUPPORT.md) |
+| Report a security problem | [SECURITY.md](https://github.com/CodeStrata/codestrata-engine/blob/main/SECURITY.md) |
 
 ## How CodeStrata fits together
 
@@ -104,7 +104,7 @@ evidence from code. It does not certify compliance, and a person has to judge th
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](https://github.com/CodeStrata/codestrata-engine/blob/main/CONTRIBUTING.md).
 
 ---
 
@@ -112,7 +112,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 CodeStrata Engine is available under **either** of two licenses:
 
-1. **GNU AGPL-3.0-or-later**, free of charge, see [LICENSE](LICENSE).
+1. **GNU AGPL-3.0-or-later**, free of charge, see [LICENSE](https://github.com/CodeStrata/codestrata-engine/blob/main/LICENSE).
 2. **A commercial license**, for those who cannot or do not want to follow the AGPL.
 
 > **Scanning your repository with CodeStrata does NOT make your code AGPL.** The license covers the code of CodeStrata,
@@ -129,15 +129,15 @@ CodeStrata Engine is available under **either** of two licenses:
 **Report Output Exception.** An additional permission under section 7 of the AGPL covers those five files, with
 the page code of CodeStrata inside them. It does not cover the engine or the source of its map viewer: who changes
 or hosts those follows the AGPL. Reports of an engine that you changed yourself are covered too, for example of one that
-you only use inside your company. The exact terms are at the end of [LICENSE](LICENSE).
+you only use inside your company. The exact terms are at the end of [LICENSE](https://github.com/CodeStrata/codestrata-engine/blob/main/LICENSE).
 
 **Commercial license.** It is meant for enterprises whose policy rules out the AGPL, for vendors that build
 the engine into their own product, and for buyers of a NIST evidence assessment who need the engine
 under commercial terms. Ask for it at [ask@codestrata.ai](mailto:ask@codestrata.ai).
 
 Versions up to 0.3.1 were released under the MIT License and stay under it. The parts of others in this
-package have their own licenses, see [NOTICE](NOTICE). Contributions need the
-[Contributor License Agreement](CLA.md), so that both licenses stay possible. This section explains the
+package have their own licenses, see [NOTICE](https://github.com/CodeStrata/codestrata-engine/blob/main/NOTICE). Contributions need the
+[Contributor License Agreement](https://github.com/CodeStrata/codestrata-engine/blob/main/CLA.md), so that both licenses stay possible. This section explains the
 licenses and does not replace them.
 
 ## Author

@@ -109,7 +109,7 @@ rules:
         call: [pickle.load, pickle.loads, pickle.Unpickler, cPickle.load, cPickle.loads, dill.load, dill.loads, cloudpickle.load, cloudpickle.loads, marshal.load, marshal.loads, shelve.open, jsonpickle.decode, yaml.unsafe_load, yaml.full_load]
       - languages: [python]
         call: [yaml.load, yaml.load_all]
-        where: [{argument: any, lacks: 'Safe|BaseLoader'}]
+        where: [{argument: 1, not_class: '\b(?:yaml\.)?C?(?:Safe|Base)Loader\b'}, {argument: Loader, not_class: '\b(?:yaml\.)?C?(?:Safe|Base)Loader\b'}]
       - languages: [java]
         new: [ObjectInputStream, java.io.ObjectInputStream, XMLDecoder, java.beans.XMLDecoder]
       - languages: [csharp]

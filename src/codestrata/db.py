@@ -220,6 +220,16 @@ class FileHistory(NamedTuple):
 
 
 _HISTORY = ", ".join(FileHistory._fields)
+# The whole statement for each record, so that no caller can put text into one.
+_ALL_ROWS: Mapping[type[Contract], str] = {
+    model: f"SELECT {', '.join(model.model_fields)} FROM {table} ORDER BY {order}"
+    for model, table, order in (
+        (FileRecord, "files", "path"),
+        (Symbol, "symbols", "path, line_start, id"),
+        (Reference, "refs", "path, ord"),
+        (Edge, "edges", "src_id, dst_id, kind"),
+    )
+}
 
 
 def _finding_row(finding: Finding) -> tuple[Any, ...]:
@@ -290,10 +300,8 @@ class Index:
         row = self.connection.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
         return None if row is None else str(row[0])
 
-    def count(self, table: str) -> int:
-        """The rows of a table. Its name never comes from a repository."""
-
-        return int(self.connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
+    def dependency_count(self) -> int:
+        return int(self.connection.execute("SELECT count(*) FROM dependencies").fetchone()[0])
 
     def set_meta(self, values: Mapping[str, str]) -> None:
         self.connection.executemany(
@@ -590,16 +598,16 @@ class Index:
         return self.get_meta("edges_current") == "1"
 
     def files(self) -> list[FileRecord]:
-        return self._read("files", FileRecord, "path")
+        return self._read(FileRecord)
 
     def symbols(self) -> list[Symbol]:
-        return self._read("symbols", Symbol, "path, line_start, id")
+        return self._read(Symbol)
 
     def references(self) -> list[Reference]:
-        return self._read("refs", Reference, "path, ord")
+        return self._read(Reference)
 
     def edges(self) -> list[Edge]:
-        return self._read("edges", Edge, "src_id, dst_id, kind")
+        return self._read(Edge)
 
     def findings(self) -> list[Finding]:
         columns = tuple(Finding.model_fields)
@@ -635,9 +643,9 @@ class Index:
         rows = self.connection.execute("SELECT DISTINCT path FROM symbols ORDER BY path")
         return [str(row[0]) for row in rows]
 
-    def _read[T: Contract](self, table: str, model: type[T], order: str) -> list[T]:
+    def _read[T: Contract](self, model: type[T]) -> list[T]:
         columns = tuple(model.model_fields)
-        rows = self.connection.execute(f"SELECT {', '.join(columns)} FROM {table} ORDER BY {order}")
+        rows = self.connection.execute(_ALL_ROWS[model])
         return [model.model_validate(dict(zip(columns, row, strict=True))) for row in rows]
 
     def search(self, query: str, limit: int = 20) -> list[str]:

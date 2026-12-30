@@ -44,6 +44,8 @@ class Condition(_Model):
     is_secret: bool = False
     matches: Pattern | None = None
     lacks: Pattern | None = None
+    # It is not a class with such a name. Without the argument, that holds.
+    not_class: Pattern | None = None
 
 
 class SiteCheck(_Model):

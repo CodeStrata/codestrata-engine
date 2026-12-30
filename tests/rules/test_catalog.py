@@ -50,6 +50,12 @@ CASES: list[tuple[str, str, str, str]] = [
         '{"apiKeyName": "9f8e7d6c5b4a39281706", "tokenUrl": "https://example.com"}',
     ),
     (
+        "security.credential-literal",
+        "design.json",
+        '{"accent_token": "9f8e7d6c5b4a39281706"}',
+        '{"accent_token": "brand_500", "dark_background_token": "colors.brand_500"}',
+    ),
+    (
         "security.placeholder-credential",
         "app.yml",
         "password: changeme\n",

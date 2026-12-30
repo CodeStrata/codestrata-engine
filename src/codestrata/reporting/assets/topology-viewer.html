@@ -63,6 +63,7 @@ h2, h3, p, ul { margin: 0; padding: 0; }
 .pill:disabled { opacity: .5; cursor: default; }
 .pill span { font-size: 12px; margin-left: 4px; }
 #filters { margin-right: auto; }
+#theme { align-self: center; }
 
 #stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 #map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
@@ -167,11 +168,11 @@ noscript { padding: 16px; }
 <nav id="controls" aria-label="Map controls">
   <div id="filters" class="pills" role="group" aria-label="Show"></div>
   <div id="lenses" class="pills" role="group" aria-label="Color by"><span class="muted">Color by</span></div>
-  <button id="theme" class="pill" aria-pressed="false">Dark</button>
+  <input id="theme" type="checkbox" role="switch" class="cs-dark" aria-label="Dark theme" title="Dark theme" autocomplete="off">
 </nav>
 <main id="stage">
   <canvas id="map" tabindex="0" role="img" aria-label="Map of the files in their folders. The search and the panel beside it give the same facts as text."></canvas>
-  <p id="help" class="muted small">Scroll to zoom · drag to pan · double-click to go closer · Esc to reset</p>
+  <p id="help" class="muted small">Scroll to zoom · drag to pan · point at a file for its links · double-click to go closer · Esc to reset</p>
   <button id="hud-toggle" class="panel" aria-expanded="false" aria-controls="hud">Search and legend</button>
   <section id="hud" class="panel" aria-label="Search and legend">
     <input id="search" type="search" placeholder="Search files and folders" aria-label="Search files and folders" autocomplete="off" spellcheck="false">
@@ -374,7 +375,10 @@ const KINDS = [
 const state = {
   lens: LENSES[0],
   filter: FILTERS[0],
-  kinds: new Set(KINDS.map((kind) => kind.id).filter((id) => id !== "possible")),
+  /** Links that are drawn for the whole map. At first there are none: the circles say more without a web of lines. */
+  kinds: new Set(),
+  /** The files that change together although no link shows why. */
+  isCoupled: false,
   selected: null,
   hovered: null,
   /** Two files that change together. */
@@ -390,6 +394,10 @@ const FONT = `"Google Sans Flex", system-ui, sans-serif`;
 const DIM = 0.16;
 let size = { width: 1, height: 1 };
 let frame = 0;
+
+/** Hidden couplings that are in the summary, as pairs of files. */
+const coupledFiles = (summary.hiddenCouplings ?? []).map(({ source, target }) => [nodeOf.get(source), nodeOf.get(target)])
+  .filter(([a, b]) => a && b);
 
 const requestDraw = () => { frame ||= requestAnimationFrame(draw); };
 const onScreen = (node) => ({ x: state.view.applyX(node.x), y: state.view.applyY(node.y), r: node.r * state.view.k });
@@ -432,6 +440,7 @@ function draw() {
   }
   drawFolders(shown);
   drawLinks();
+  if (state.isCoupled) for (const pair of coupledFiles) if (pair.some((node) => shown.has(node))) drawPair(pair, 1.5);
   for (const [node, place] of shown) if (isLeaf(node)) drawLeaf(node, place);
   drawChosenLinks();
   drawMarks(shown);
@@ -504,11 +513,11 @@ const ringWidth = (node, r) => (isHot(node) ? Math.max(1.2, r * 0.24 * node.data
 
 function drawChosenLinks() {
   context.globalAlpha = 1;
-  if (state.selected) {
-    for (const link of [...state.selected.uses, ...state.selected.usedBy]) {
+  // The links of a file show when it is chosen or under the pointer, whatever is drawn for the whole map.
+  for (const node of new Set([state.selected, state.hovered])) {
+    for (const link of node ? [...node.uses, ...node.usedBy] : []) {
       const isDashed = isUncertain(link);
       if (isDashed && !state.kinds.has("possible") && state.filter.id !== "uncertain") continue;
-      if (!isDashed && !state.kinds.has(link.kind)) continue;
       context.beginPath();
       trace(onScreen(link.source), onScreen(link.target));
       context.setLineDash(isDashed ? [5, 4] : []);
@@ -517,14 +526,18 @@ function drawChosenLinks() {
       context.stroke();
     }
   }
-  if (state.pair) {
-    context.beginPath();
-    trace(onScreen(state.pair[0]), onScreen(state.pair[1]));
-    context.setLineDash([8, 5]);
-    context.lineWidth = 2.5;
-    context.strokeStyle = token("map-accent");
-    context.stroke();
-  }
+  context.setLineDash([]);
+  if (state.pair) drawPair(state.pair, 2.5);
+}
+
+function drawPair([a, b], width) {
+  context.globalAlpha = 1;
+  context.beginPath();
+  trace(onScreen(a), onScreen(b));
+  context.setLineDash([8, 5]);
+  context.lineWidth = width;
+  context.strokeStyle = token("map-accent");
+  context.stroke();
   context.setLineDash([]);
 }
 
@@ -995,9 +1008,20 @@ function showLegend() {
   );
 }
 
+function showCouplings() {
+  const button = make("button", { class: "pill", "aria-pressed": "false", click: () => {
+    state.isCoupled = !state.isCoupled;
+    button.setAttribute("aria-pressed", String(state.isCoupled));
+    requestDraw();
+  } }, "Hidden couplings", make("span", {}, summary.history === "missing" ? "?" : format(coupledFiles.length)));
+  button.title = summary.history === "missing" ? NOT_READ : "Draw a line between files that change together, although no link shows why.";
+  button.disabled = !coupledFiles.length;
+  byId("lenses").before(make("div", { class: "pills", role: "group", "aria-label": "Lines" }, button));
+}
+
 function showKinds() {
   if (!KINDS.length) return;
-  byId("links").append(make("h3", {}, "Links"), ...KINDS.map((kind) => {
+  byId("links").append(make("h3", {}, "Links"), make("p", { class: "muted small" }, "Point at a file or choose it to see its links. Or draw them for the whole map:"), ...KINDS.map((kind) => {
     const box = make("input", { type: "checkbox" });
     box.checked = state.kinds.has(kind.id);
     box.addEventListener("change", () => {
@@ -1013,7 +1037,7 @@ function showKinds() {
 
 function setTheme(isDark) {
   document.documentElement.classList.toggle("cs-theme-light", !isDark);
-  byId("theme").setAttribute("aria-pressed", String(isDark));
+  byId("theme").checked = isDark;
   known.clear();
   showLegend();
   requestDraw();
@@ -1021,7 +1045,7 @@ function setTheme(isDark) {
 
 /** On paper the whole map is there, light and without the panels. Afterwards, everything is as before. */
 function preparePrint() {
-  const isDark = byId("theme").getAttribute("aria-pressed") === "true";
+  const isDark = byId("theme").checked;
   const { isHome } = state;
   const view = currentView();
   setTheme(false);
@@ -1120,7 +1144,7 @@ function listen() {
       requestDraw();
     });
   }
-  byId("theme").addEventListener("click", (event) => setTheme(event.target.getAttribute("aria-pressed") !== "true"));
+  byId("theme").addEventListener("change", (event) => setTheme(event.target.checked));
   window.addEventListener("beforeprint", preparePrint);
   new ResizeObserver(resize).observe(stage);
 }
@@ -1142,6 +1166,7 @@ choice("filters", FILTERS, state.filter, (filter) => { state.filter = filter; })
 choice("lenses", LENSES, state.lens, (lens) => { state.lens = lens; showLegend(); });
 showLegend();
 showKinds();
+showCouplings();
 showOverview();
 showDetails();
 openTab("overview");

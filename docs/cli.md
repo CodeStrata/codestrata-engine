@@ -121,7 +121,7 @@ The controls file has these fields. Others are ignored. The engine shows its wor
 | --- | --- |
 | `run.commit` | The commit that was checked. It must be the `commit` of `topology.json` |
 | `notice` | A text that stands below the counts |
-| `frameworks` | A list with `name`, `version` and `counts`, which has a number for each word |
+| `frameworks` | A list with `name`, `version` and `counts`, which has a number for each word. A word in capitals such as `NOT_CHECKED` is shown as "Not checked" |
 | `map.title` | The name of the lens |
 | `map.legend` | What `red`, `yellow` and `green` mean |
 | `map.files` | For each path a `level` (`red`, `yellow` or `green`) and `notes`, a list of texts. A file of the map that is not here is shown as not checked |

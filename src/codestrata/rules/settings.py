@@ -215,15 +215,25 @@ _DESCRIPTIONS = frozenset(
     "any array basic bearer boolean disabled enabled file inherit integer number object optional "
     "read required string write env environment plain manual auto default local internal".split()
 )
+# `accent_token: brand_500` is the name of a color or a size in a design system. Both the key and
+# the value must say so: `accent_token: 9f8e7d6c5b4a` and `auth_token: brand_500` are credentials.
+_DESIGN_KEY = re.compile(
+    r"(?:^|_)(?:accent|background|border|colou?r|fill|font|foreground|shadow|spacing|surface)_token$"
+)
+_DESIGN_VALUE = re.compile(r"[a-z]{2,20}(?:[._-][a-z]{2,20}){0,4}[._-][0-9]{1,3}")
 _PASSWORD_KEY = re.compile(r"(?i)passw|passphrase|pwd|credential")
 _PASSWORD_IN_VALUE = re.compile(r"(?i)(?:^|;)\s*(?:password|pwd)\s*=\s*([^;]+)")
 _PASSWORD_IN_URL = re.compile(r"^[a-z][a-z0-9+.:-]{1,40}://[^\s/:@]{0,200}:([^\s/@]{1,200})@")
 
 
-def family(key: str) -> Family | None:
+def _words(key: str) -> list[str]:
     # Of `spring.datasource.password`, the last part says most.
     *_, last = re.split(r"[.:/]", key)
-    words = [word.lower() for word in _WORDS.findall(last)]
+    return [word.lower() for word in _WORDS.findall(last)]
+
+
+def family(key: str) -> Family | None:
+    words = _words(key)
     joined = "_".join(words)
 
     def has(names: list[str]) -> bool:
@@ -293,6 +303,8 @@ def secret_kind(value: str, key: str = "") -> ValueKind | None:
         or value.lower() in _DESCRIPTIONS
         or re.fullmatch(r"[0-9]{1,5}|[0-9]+(?:\.[0-9]+)+|[0-9.]+(?:ms|s|m|h|d)", value)
     ):
+        return None
+    if _DESIGN_VALUE.fullmatch(value) and _DESIGN_KEY.search("_".join(_words(key))):
         return None
     # `token: access_level` names something. Only people choose plain words, for a password.
     is_word = re.fullmatch(r"[A-Za-z]+(?:[ _.-][A-Za-z]+)*", value) and not re.search(

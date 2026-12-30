@@ -68,6 +68,18 @@ _SEVERITIES = list(Severity)
 # With a zero byte in it, such a file was not checked for credentials.
 _SHOULD_BE_TEXT = re.compile(r"(?i)\.(?:adoc|csv|key|log|markdown|md|mdx|pem|rst|txt)$")
 _SKIPPED_ROLES = (Role.VENDOR, Role.GENERATED)
+# The whole statement for each measure, so that no text from a rule gets into one.
+_MEASURES = {
+    measure: f"SELECT s.id, s.qualname, s.path, f.role, s.line_start, s.line_end, {column} "
+    f"FROM symbols s JOIN files f USING (path) WHERE s.kind IN (?, ?) AND {column} > ? "
+    "ORDER BY s.id"
+    for measure, column in (
+        ("cyclomatic", "cyclomatic"),
+        ("nesting_depth", "nesting_depth"),
+        ("params", "params"),
+        ("lines", "line_end - line_start + 1"),
+    )
+}
 _LANGUAGES_WITH_SHORT_NAMES = frozenset({"csharp", "java", "php"})
 
 
@@ -176,7 +188,7 @@ def evaluate_rules(
     }
     looked |= dict.fromkeys(
         (name for name in signal_names if name.startswith(("dependency-", "license-"))),
-        index.count("dependencies"),
+        index.dependency_count(),
     )
     reasons = _reasons(config, index, bool(licenses.known or licenses.not_on_list))
     counts = Counter(finding.rule_id for finding in findings.values())
@@ -305,15 +317,9 @@ class _Run:
         for rule in self._rules:
             if rule.measure is None:
                 continue
-            of, measure = rule.measure.of, rule.measure.measure
-            kinds = ("class", "class") if of == "class" else ("function", "method")
-            # The column comes from a fixed list in the model.
-            column = "line_end - line_start + 1" if measure == "lines" else measure
+            kinds = ("class", "class") if rule.measure.of == "class" else ("function", "method")
             rows = self._index.connection.execute(
-                f"SELECT s.id, s.qualname, s.path, f.role, s.line_start, s.line_end, {column} "
-                "FROM symbols s JOIN files f USING (path) "
-                f"WHERE s.kind IN (?, ?) AND {column} > ? ORDER BY s.id",
-                (*kinds, rule.measure.above),
+                _MEASURES[rule.measure.measure], (*kinds, rule.measure.above)
             )
             for identifier, name, path, role, start, end, value in rows:
                 values = {"name": name, "value": str(value), "limit": str(rule.measure.above)}
@@ -632,10 +638,12 @@ def _holds(condition: Condition, site: Site, code: CodeSites) -> bool:
         site.value if condition.argument == "value" else code.argument(site, condition.argument)
     )
     if node is None:
-        return False
+        return condition.not_class is not None
     if condition.form is not None and not code.has_form(node, condition.form, site.line):
         return False
     origin = code.origin(node, site.line)
+    if condition.not_class and code.is_class_like(origin, condition.not_class):
+        return False
     if condition.is_secret:
         value = code.literal(node)
         if value is None or not is_credential(value):
