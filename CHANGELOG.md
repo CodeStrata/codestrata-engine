@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2027-01-01
+
+An assessment of a working folder reads your code, and not what tools put next to it.
+
+### Changed
+
+* Files that Git ignores are not read, for example build output, packages and local settings (EN-41). Before, a folder with
+  many of them took minutes. A file that is in Git is always read, whatever `.gitignore` says, so a repository cannot hide
+  code this way. Ignored local files such as `.env` are no longer checked for credentials. In a folder without Git nothing changes.
+* A Python environment is left out under every name, and no longer only as `.venv` or `venv`, unless it is in Git.
+
+A clean clone has no ignored files, so its results are the same as with 0.5.0.
+
 ## [0.5.0] - 2027-01-01
 
 The report starts with what matters to an owner, and a score needs enough code behind it. `pr-check` also shows what a change

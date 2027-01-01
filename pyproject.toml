@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codestrata"
-version = "0.5.0"
+version = "0.5.1"
 description = "Assesses a repository without AI or network: code health, hotspots, findings, an interactive map, and checks for pull requests and coding agents."
 readme = "README.md"
 requires-python = ">=3.12"

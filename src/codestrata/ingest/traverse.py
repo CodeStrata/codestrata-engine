@@ -20,6 +20,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from codestrata.config import IngestConfig
 from codestrata.contracts import FileRecord, ParseStatus, RepoPath, Role
+from codestrata.ingest.git import has_files, ignored
 
 # Languages with a grammar and queries. Other names only label a file.
 PARSED_LANGUAGES = frozenset({"csharp", "java", "javascript", "php", "python", "typescript"})
@@ -174,18 +175,25 @@ class Walk:
 
 
 def walk_repository(root: Path, config: IngestConfig, own: Collection[str] = ()) -> Walk:
-    """`own` has paths that CodeStrata writes itself, which are no part of the repository."""
+    """`own` has paths that CodeStrata writes itself, which are no part of the repository.
+
+    Neither are files that Git ignores. One that is in Git is read, whatever `.gitignore` says.
+    """
 
     if not root.is_dir():
         raise NotADirectoryError(f"{root}: not a directory")
     excluded = _compile(config.exclude)
     skipped: list[Skipped] = []
-    paths = sorted(path for path in _walk(root, excluded, skipped) if path not in own)
+    paths = sorted(
+        path for path in _walk(root, excluded, skipped, ignored(root)) if path not in own
+    )
     files = tuple(_record(root, path, config.max_file_bytes) for path in paths)
     return Walk(files, tuple(sorted(skipped, key=lambda item: item.path)))
 
 
-def _walk(root: Path, excluded: re.Pattern[str] | None, skipped: list[Skipped]) -> Iterator[str]:
+def _walk(
+    root: Path, excluded: re.Pattern[str] | None, skipped: list[Skipped], unwanted: Collection[str]
+) -> Iterator[str]:
     pending = [""]
     while pending:
         directory = pending.pop()
@@ -195,6 +203,10 @@ def _walk(root: Path, excluded: re.Pattern[str] | None, skipped: list[Skipped]) 
         except OSError as error:
             _skip(skipped, directory or ".", error.strerror or "cannot be read")
             continue
+        # A Python environment can have any name. One that is in Git is code like all other.
+        if directory and any(e.name == "pyvenv.cfg" for e in found):
+            if not has_files(root, directory):
+                continue
         for entry in found:
             path = f"{directory}/{entry.name}" if directory else entry.name
             try:
@@ -206,7 +218,7 @@ def _walk(root: Path, excluded: re.Pattern[str] | None, skipped: list[Skipped]) 
             # In a submodule or worktree, .git is a file.
             if entry.name == ".git" or (is_directory and entry.name in SKIPPED_DIRECTORIES):
                 continue
-            if excluded and excluded.match(path):
+            if path in unwanted or (excluded and excluded.match(path)):
                 continue
             try:
                 _REPO_PATH.validate_python(path)

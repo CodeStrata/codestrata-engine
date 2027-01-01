@@ -53,6 +53,27 @@ def tracked(root: Path, path: str) -> bool:
     return bool(git_text(root, "ls-files", "--", f":(icase){path}"))
 
 
+def ignored(root: Path) -> frozenset[str]:
+    """Files and folders that Git ignores and does not have. None when `root` itself is ignored,
+    or is not in a repository."""
+
+    arguments = ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]
+    try:
+        names = [os.fsdecode(name).removesuffix("/") for name in git_items(root, arguments)]
+    except GitError:
+        return frozenset()
+    return frozenset() if "." in names else frozenset(names)
+
+
+def has_files(root: Path, folder: str) -> bool:
+    """Whether Git has a file below this folder in its index."""
+
+    try:
+        return bool(git_text(root, "ls-files", "--", f":(literal){folder}"))
+    except GitError:
+        return False
+
+
 def git_text(root: Path, *arguments: str) -> str:
     with run_git(root, arguments) as output:
         return output.read(CHUNK).decode("utf-8", "replace").strip()

@@ -3,6 +3,7 @@ from __future__ import annotations
 import errno
 import hashlib
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -213,3 +214,61 @@ def test_roles(path: str, role: Role) -> None:
 )
 def test_languages(path: str, language: str | None) -> None:
     assert detect_language(path) == language
+
+
+def git(root: Path, *arguments: str) -> None:
+    subprocess.run(["git", *arguments], cwd=root, check=True, capture_output=True)
+
+
+def test_files_that_git_ignores_are_not_read(tmp_path: Path) -> None:
+    write(tmp_path, "app.py", "new.py", "out/a.py", "out/deep/b.py", "sub/made.py", "sub/c.py")
+    write(tmp_path, ".gitignore", content=b"out/\n")
+    write(tmp_path, "sub/.gitignore", content=b"made.py\n")
+    everything = paths(walk(tmp_path))
+    assert "out/a.py" in everything and "sub/made.py" in everything  # Not in Git yet.
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "app.py")
+    assert set(everything) - set(paths(walk(tmp_path))) == {
+        "out/a.py",
+        "out/deep/b.py",
+        "sub/made.py",
+    }
+
+
+def test_gitignore_hides_no_file_that_is_in_git(tmp_path: Path) -> None:
+    write(tmp_path, "out/a.py", "out/b.py", "other/c.py")
+    write(tmp_path, ".gitignore", content=b"*\n")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "-f", "out/a.py")
+    assert paths(walk(tmp_path)) == ["out/a.py"]
+
+
+def test_a_folder_that_is_ignored_can_be_assessed_itself(tmp_path: Path) -> None:
+    write(tmp_path, "out/a.py", "out/b/c.py", "a.py")
+    write(tmp_path, ".gitignore", content=b"out/\n")
+    git(tmp_path, "init", "-q")
+    assert paths(walk(tmp_path / "out")) == ["a.py", "b/c.py"]
+
+
+def test_paths_are_those_of_the_folder_and_not_of_the_repository(tmp_path: Path) -> None:
+    write(tmp_path, "web/made/a.py", "web/b.py", "made/c.py")
+    write(tmp_path, ".gitignore", content=b"/web/made/\n")
+    git(tmp_path, "init", "-q")
+    assert paths(walk(tmp_path / "web")) == ["b.py"]
+
+
+@pytest.mark.parametrize("is_repository", [True, False])
+def test_python_environments_are_not_entered(tmp_path: Path, is_repository: bool) -> None:
+    write(tmp_path, "a.py", ".venv-[x]/pyvenv.cfg", ".venv-[x]/lib/b.py")
+    if is_repository:
+        git(tmp_path, "init", "-q")
+    assert paths(walk(tmp_path)) == ["a.py"]
+
+
+def test_a_marker_of_an_environment_hides_no_file_that_is_in_git(tmp_path: Path) -> None:
+    write(tmp_path, "src/pyvenv.cfg", "src/a.py", "src/inner/b.py")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "src/inner/b.py")
+    assert paths(walk(tmp_path)) == ["src/a.py", "src/inner/b.py", "src/pyvenv.cfg"]
+    write(tmp_path / "new", "pyvenv.cfg", "a.py")
+    assert paths(walk(tmp_path / "new")) == ["a.py", "pyvenv.cfg"]
