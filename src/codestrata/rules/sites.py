@@ -117,6 +117,11 @@ class Form(StrEnum):
     CONSTANT = "constant"  # a text or number that stands in the code
 
 
+# A comparison gives yes or no, whatever texts are in it. In PHP, `&&` does too.
+_COMPARISONS = frozenset("== === != !== <> < > <= >= instanceof in is".split())
+_NO_TEXT = {False: _COMPARISONS, True: _COMPARISONS | frozenset("&& || and or xor".split())}
+
+
 @dataclass(frozen=True, slots=True)
 class Site:
     kind: str
@@ -146,7 +151,7 @@ def _comment_query(name: str) -> Query:
 def code_of(path: str, text: str, seconds: float = 5.0) -> str:
     """Code without comments and without the texts of Python that only describe it.
 
-    Code that cannot be parsed comes back as it is.
+    Every line keeps its number. Code that cannot be parsed comes back as it is.
     """
 
     language = detect_language(path)
@@ -162,13 +167,18 @@ def code_of(path: str, text: str, seconds: float = 5.0) -> str:
     except (TimeoutError, RecursionError, ValueError):
         return text
     nodes = [captures["comment"][0] for captures in found]
-    return _without(source, sorted((node.start_byte, node.end_byte) for node in nodes))
+    spans = sorted((node.start_byte, node.end_byte) for node in nodes)
+    return _without(source, spans, keep_lines=True)
 
 
-def _without(source: bytes, left_out: Iterable[tuple[int, int]]) -> str:
+def _without(
+    source: bytes, left_out: Iterable[tuple[int, int]], *, keep_lines: bool = False
+) -> str:
     parts, start = [], 0
     for first, last in left_out:
         parts.append(source[start:first])
+        if keep_lines:
+            parts.append(b"\n" * source.count(b"\n", first, last))
         start = last
     return b" ".join([*parts, source[start:]]).decode("utf-8", "replace")
 
@@ -407,6 +417,9 @@ class CodeSites:
                 re.match(rb"(?s)(?:[bruBRU]*[\"'].*?[\"']\s*\.format|[Ss]tring\.[Ff]ormat)\(", name)
                 is not None
             )
+        operator = node.child_by_field_name("operator")
+        if operator is not None and operator.type in _NO_TEXT[self._language == "php"]:
+            return False
         has_text = has_value = False
         for part in self._parts(node):
             if part.type in _STRINGS:

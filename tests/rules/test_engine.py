@@ -14,6 +14,7 @@ from codestrata.ingest import ingest_repository
 from codestrata.ingest.anchors import Anchors
 from codestrata.rules.engine import Outcome, evaluate_rules
 from codestrata.rules.model import load_catalog
+from codestrata.rules.settings import ValueKind, secret_kind
 
 RANDOM = "x9$Kq2" + "Lm7#vR4pZ"
 SHELL = "import os\n\n\ndef f(x):\n    os.system(x)\n"
@@ -90,13 +91,57 @@ def test_a_known_token_is_one_finding_and_not_two(tmp_path: Path) -> None:
     assert [f.rule_id for f in findings] == ["security.provider-token"]
 
 
-def test_tests_count_less_and_dependencies_not_at_all(tmp_path: Path) -> None:
+def test_other_code_is_one_entry_for_each_folder_and_rule(tmp_path: Path) -> None:
     token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
     text = f"{SHELL}y = '{token}'\n"
     files = {"tests/test_a.py": text, "vendor/a.py": text, "a.example.yml": "password: abc12345\n"}
-    findings, _ = check(tmp_path, files)
-    found = [(f.rule_id, f.path, f.severity) for f in findings if f.rule_id.startswith("security")]
-    assert found == [("security.provider-token", "tests/test_a.py", Severity.MEDIUM)]
+    findings, report = check(tmp_path, files | {"vendor/b/c.py": SHELL + SHELL})
+    found = {(f.rule_id, f.path, f.severity) for f in findings if f.rule_id.startswith("security")}
+    assert found == {
+        ("security.provider-token", "tests/test_a.py", Severity.MEDIUM),
+        ("security.command-injection", "tests/test_a.py", Severity.INFO),
+        ("security.command-injection", "vendor/a.py", Severity.INFO),
+        ("security.provider-token", "vendor/a.py", Severity.INFO),
+        ("security.credential-literal", "a.example.yml", Severity.INFO),
+    }
+    (copied,) = [f for f in of(findings, RULE) if f.path == "vendor/a.py"]
+    assert "There are 3 such places in copied code below vendor/." in copied.message
+    assert copied.id in report.asides
+    assert len(report.asides) == 4
+    # Every place with a credential is known, also one that the entry of its folder does not name.
+    assert {path for path, _ in report.secrets} == {
+        "tests/test_a.py",
+        "vendor/a.py",
+        "a.example.yml",
+    }
+
+
+@pytest.mark.parametrize(
+    ("path", "is_production"),
+    [
+        ("src/main/java/org/x/samples/Shop.java", True),
+        ("web/src/main/java/org/x/test/Shop.java", True),
+        ("examples/src/main/java/org/x/Shop.java", False),
+        ("src/test/java/org/x/samples/Shop.java", False),
+    ],
+)
+def test_a_package_name_makes_no_test(tmp_path: Path, path: str, is_production: bool) -> None:
+    code = (
+        "class Shop {\n  void f(java.sql.Statement s, String n) throws Exception {\n"
+        '    s.executeQuery("SELECT * FROM t WHERE a = \'" + n + "\'");\n  }\n}\n'
+    )
+    findings, _ = check(tmp_path, {path: code})
+    (finding,) = of(findings, "security.sql-injection")
+    assert finding.severity is (Severity.HIGH if is_production else Severity.INFO)
+
+
+def test_a_folder_name_does_not_hide_a_setting(tmp_path: Path) -> None:
+    text = "db:\n  password: 'x9Kq2Lm7vR4pZ'\n"
+    names = ("messages/app.yaml", "locales/de.yaml", "lang/a.yaml", "service/app.yaml")
+    findings, report = check(tmp_path, {**dict.fromkeys(names, text), "a/yarn.lock": "x\n"})
+    found = of(findings, "security.credential-literal")
+    assert {(f.path, f.severity) for f in found} == {(name, Severity.HIGH) for name in names}
+    assert report.skipped_settings == 1
 
 
 def test_a_rule_that_did_not_run_says_so(tmp_path: Path) -> None:
@@ -419,3 +464,209 @@ def test_a_private_key_in_joined_texts(tmp_path: Path) -> None:
     findings, _ = check(tmp_path, {"A.java": java, "a.js": script, "B.java": label})
     paths = [finding.path for finding in of(findings, "security.private-key-material")]
     assert paths == ["A.java", "a.js"]
+
+
+CREDENTIALS = {
+    "security.credential-literal",
+    "security.credential-in-code",
+    "security.placeholder-credential",
+}
+
+
+def test_translations_and_rules_for_forms_are_no_credentials(tmp_path: Path) -> None:
+    words = (
+        "Passwort Kennwort Wachtwoord Senha Contraseña Hasło Пароль 密码 パスワード 비밀번호 "
+        "Salasana Şifre Password"
+    ).split()
+    texts = {f"a{n}": {"password": word, "token": word} for n, word in enumerate(words)}
+    texts["login"] = {
+        "password": "Bitte Passwort eingeben",
+        "forgot_password": "Vergessen",
+        "passwort_label": "Passwort:",
+        "mot_de_passe": "Mot de passe",
+        "contrasena": "Contrasena",
+        "show_password": "显示密码",
+    }
+    files = {
+        "locales/all.json": json.dumps(texts, ensure_ascii=False, indent=1),
+        "messages/de.yaml": 'login:\n  password: "Passwort"\n  secret: Geheimnis\n',
+        "app/rules.php": "<?php\nreturn ['api_key' => 'required|string|max:500'];\n",
+        "package.json": '{"dependencies": {"@azure/credential": "^3.1.2"}}\n',
+        "src/de.ts": "export default { password: 'Passwort', token: 'Bitte-Token-eingeben' };\n",
+    }
+    findings, _ = check(tmp_path, files)
+    assert [f for f in findings if f.rule_id in CREDENTIALS] == []
+
+
+def test_real_credentials_next_to_translations_still_count(tmp_path: Path) -> None:
+    secret, key = "s3cr3t" + "-Pa55w0rd", "AKIA" + "Q3EGRIYZ7FMTA2XN"
+    files = {
+        "locales/de.json": f'{{\n "password": "Passwort",\n "db_password": "{secret}"\n}}\n',
+        "src/a.py": f'password = "{secret}"\nx = "{key}"\n',
+        "app.yml": "password: geheim\n",
+    }
+    findings, _ = check(tmp_path, files)
+    assert {(f.rule_id, f.path, f.line_start) for f in findings if f.severity == "high"} == {
+        ("security.credential-literal", "locales/de.json", 3),
+        ("security.credential-in-code", "src/a.py", 1),
+        ("security.provider-token", "src/a.py", 2),
+        ("security.credential-literal", "app.yml", 1),
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [
+        ("skipVerifySsl: false\n", 0),
+        ("skipVerifySsl: true\n", 1),
+        ("disable_certificate_validation: false\n", 0),
+        ("disable_certificate_validation: true\n", 1),
+        ("skip_hostname_verification: true\n", 1),
+        ("verify_ssl: false\n", 1),
+        ("verify_ssl: true\n", 0),
+    ],
+)
+def test_a_setting_that_says_skip_counts_only_when_it_is_true(
+    tmp_path: Path, text: str, count: int
+) -> None:
+    findings, _ = check(tmp_path, {"app.yml": text})
+    assert len(of(findings, "security.tls-verification-disabled")) == count
+
+
+@pytest.mark.parametrize(
+    ("argument", "count"),
+    [
+        ('"strlen($x) > 0"', 1),
+        ("'f(' . $x . ')'", 1),
+        ('$x === "a" . $y', 0),
+        ('$x && $y == "b$z"', 0),
+        ("$x instanceof Shop", 0),
+        ("$x", 0),
+    ],
+)
+def test_assert_in_php_runs_only_a_text(tmp_path: Path, argument: str, count: int) -> None:
+    findings, _ = check(tmp_path, {"a.php": f"<?php\nassert({argument});\n"})
+    assert len(of(findings, "security.code-injection")) == count
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "is_credential"),
+    [
+        ("db_password", "4.7-Xk29fQzLm8vT", True),
+        ("password", "max=Tr0ub4dor9", True),
+        ("connection_string", "size=10;password=hunter2x9", True),
+        ("password", "between:8,64|confirmed", False),
+        ("credential", "4.0.0-beta.1", False),
+    ],
+)
+def test_the_shape_of_a_value_hides_no_credential(
+    tmp_path: Path, key: str, value: str, is_credential: bool
+) -> None:
+    findings, _ = check(tmp_path, {"app.yml": f"{key}: '{value}'\n"})
+    assert bool(of(findings, "security.credential-literal")) is is_credential
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "template.yaml",
+        "config/prod.dist.yml",
+        "package-lock/prod.yaml",
+        "yarn.lock/app.yml",
+        "config/package-lock-prod.yaml",
+    ],
+)
+def test_a_name_that_looks_like_a_sample_or_a_lock_hides_nothing(tmp_path: Path, path: str) -> None:
+    findings, report = check(tmp_path, {path: "verify_ssl: false\n"})
+    (finding,) = of(findings, "security.tls-verification-disabled")
+    assert finding.severity is Severity.HIGH and not report.asides
+
+
+def test_a_long_line_next_to_code_makes_no_bundle(tmp_path: Path) -> None:
+    code = "const cp = require('child_process');\n" + "f();\n" * 9 + "cp.exec('ls ' + name);\n"
+    minified = (
+        "/*! MIT\n * x\n */\nconst cp = require('child_process');"
+        + "a();" * 3_000
+        + "cp.exec('ls ' + name);\n"
+    )
+    files = {"server.js": code + "// " + "x" * 60_000 + "\n", "lib/d3.js": minified}
+    findings, _ = check(tmp_path, files)
+    found = {f.path: f.severity for f in of(findings, RULE)}
+    assert found == {"server.js": Severity.HIGH, "lib/d3.js": Severity.INFO}
+
+
+def test_the_entry_of_a_folder_changes_with_its_places(tmp_path: Path) -> None:
+    def identifier(name: str, files: dict[str, str]) -> str:
+        (finding,) = of(check(tmp_path / name, files)[0], RULE)
+        return finding.id
+
+    first = identifier("a", {"tests/a.py": SHELL})
+    assert identifier("b", {"tests/a.py": "# new\n" + SHELL}) == first
+    assert identifier("c", {"tests/a.py": SHELL, "tests/b.py": SHELL}) != first
+
+
+def test_hostile_values_take_linear_time() -> None:
+    start = time.perf_counter()
+    for text in ("string," + "aa=a,aa," * 500 + "!", "required|" * 500 + "!", "1." * 2_000):
+        secret_kind(text, "password")
+    assert time.perf_counter() - start < 1
+
+
+def test_equal_lines_of_two_files_are_two_places(tmp_path: Path) -> None:
+    name = "RSA PRIVATE" + " KEY-----\n"
+    key = f"-----BEGIN {name}{'MIIEow' * 20}\n-----END {name}"
+    tls = "verify_ssl: false\n"
+    for number, (file, text) in enumerate([("dummy.pem", key), ("app.yml", tls)]):
+        one = check(tmp_path / f"{number}a", {f"vendor/a/{file}": text})[1].asides
+        two = check(tmp_path / f"{number}b", {f"vendor/a/{file}": text, f"vendor/b/{file}": text})[
+            1
+        ].asides
+        assert one
+        assert two
+        assert set(one).isdisjoint(two)
+
+
+def test_a_setting_outside_production_is_no_evidence(tmp_path: Path) -> None:
+    rule = "security.authentication-disabled"
+    names = ("tests/app.yml", "vendor/app.yml", "app.example.yml", "app.yml")
+    for number, name in enumerate(names):
+        findings, report = check(tmp_path / str(number), {name: "authentication: false\n"})
+        (result,) = (r for r in report.results if r.rule.id == rule)
+        assert len(of(findings, rule)) == 1
+        assert result.looked_at == (name == "app.yml")
+
+
+def test_a_comment_makes_no_bundle(tmp_path: Path) -> None:
+    line = "require('http').createServer((q,r)=>require('child_process').exec('ls '+q.url));"
+    files = {
+        "a.js": f"{line}\n// {'x' * 6_000}\n",
+        "b.js": f"{line} // {'x' * 6_000}\n",
+        "c.js": f"{line}/*{'x' * 6_000}*/\n",
+        "d.js": f"var u='https://x.org';{'a();' * 2_000}{line}\n",
+    }
+    findings, _ = check(tmp_path, files)
+    found = {f.path: f.severity for f in of(findings, RULE)}
+    assert found == dict.fromkeys(["a.js", "b.js", "c.js"], Severity.HIGH) | {"d.js": Severity.INFO}
+
+
+def test_an_unread_file_outside_production_is_named(tmp_path: Path) -> None:
+    files = {"src/app.js": "f();\n", "vendor/pay.js": "f();\n" * 300_000}
+    _, report = check(tmp_path, files)
+    assert report.unread_asides == 1
+    assert check(tmp_path / "b", {"src/app.js": "f();\n"})[1].unread_asides == 0
+
+
+@pytest.mark.parametrize(
+    ("value", "kind"),
+    [
+        ("Password!", ValueKind.LITERAL),
+        ("Secret!!!", ValueKind.LITERAL),
+        ("Grüffelo", ValueKind.PLACEHOLDER),
+        ("Passwort *", None),
+        ("Passwort vergessen?", None),
+        ("Contraseña:", None),
+        ("パスワードを入力", None),
+    ],
+)
+def test_a_word_with_a_mark_can_be_a_password(value: str, kind: ValueKind | None) -> None:
+    assert secret_kind(value, "db_password") == kind

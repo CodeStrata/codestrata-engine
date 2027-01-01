@@ -58,12 +58,21 @@ from codestrata.diff.change_risk import (
     touched_hotspots,
 )
 from codestrata.diff.changes import ChangeSet
+from codestrata.diff.graph import (
+    CROSSING,
+    CYCLE,
+    GRAPH_RULES,
+    GRAPH_TITLES,
+    compare_graphs,
+    describe_graph,
+    graph_findings,
+)
 from codestrata.diff.parser import Change
 from codestrata.diff.slop_checks import KINDS, find_slop
 from codestrata.diff.surroundings import Surroundings, read_surroundings
 from codestrata.ingest import ingest_repository
 from codestrata.ingest.anchors import Anchors
-from codestrata.ingest.git_history import ingest_history
+from codestrata.ingest.git_history import Coverage, ingest_history
 from codestrata.ingest.sarif import SarifResult, ingest_sarif
 from codestrata.ingest.traverse import PARSED_LANGUAGES, detect_language, read_file
 from codestrata.rules.exceptions import apply_exceptions
@@ -71,6 +80,7 @@ from codestrata.rules.model import load_catalog
 
 SCHEMA = "codestrata.change/v1"
 _ONLY_A_DIFF = "a diff file does not have the whole files"
+_NOT_READ = "not every changed file could be read"
 _ONLY_HERE = "these files are edited on the disk, but not in this change"
 # A key can be in every file. Only these usually have other bytes than text.
 _MEDIA = re.compile(
@@ -83,6 +93,7 @@ CHANGE_TITLES = {
     "health-drop": "Code Health",
     "broken-use": "Uses of removed code",
     "missing-partner": "Files that usually change together",
+    **GRAPH_TITLES,
 }
 
 
@@ -168,7 +179,7 @@ def _other_files(index: Index, change: ChangeSet) -> set[str]:
 
 # What these are about is a package, a module, a name or two files, and stays the same.
 _WITH_SUBJECT = frozenset(
-    {"broken-use", "missing-partner", "needless-dependency", "phantom-import"}
+    {"broken-use", "missing-partner", "needless-dependency", "phantom-import", *GRAPH_TITLES}
 )
 
 
@@ -236,10 +247,12 @@ def _document(
         around = read_surroundings(root, index, change, limit)
     removed = removed_names(comparison, gone) if is_current else {}
     slop, unfinished = find_slop(root, index if is_current else None, comparison, context, around)
+    graph = compare_graphs(root, index, comparison, around, is_current=is_current)
     of_change = [
         *health_findings(health),
         *partner_findings(missing),
         *broken_uses(index, removed, around),
+        *graph_findings(graph),
         *slop,
     ]
     after = comparison.after.index
@@ -267,9 +280,12 @@ def _document(
         of_tools, tools = _imported(comparison, imported)
         findings += of_tools
     findings.sort(key=_order)
-    risk = assess_risk(files, findings, reach, hotspots)
+    risk = assess_risk(files, findings, reach, hotspots, GRAPH_RULES)
     missed = _missed(comparison)
     partial = _partial(index, comparison, removed, around, unfinished)
+    graph_problems = _graph_problems(change, graph.problems, missed)
+    if graph.problems:
+        partial |= dict.fromkeys((CYCLE, CROSSING), "; ".join(graph.problems))
     checks = [*_checks(comparison, findings, index, is_current, context, missed, partial), *tools]
     document = {
         "schema": SCHEMA,
@@ -290,18 +306,37 @@ def _document(
         ],
         "exceptions": describe_exceptions(exceptions, now),
         "sarif": asdict(imported) if imported else None,
-        "fixed": fixed_findings(comparison),
+        "fixed": fixed_findings(comparison, {name for names in missed for name in names}),
         "health": [asdict(item) for item in health],
         "reach": _reach(reach),
         "partners": [_partner(item) for item in missing],
+        "graph_diff": describe_graph(graph, graph_problems, files),
         "hotspots": [{"path": path, "place": place} for place, path in hotspots],
         "history": (index.get_meta("history_read") or "").partition(" ")[0] or None,
+        "history_is_complete": _has_history(index),
         "limits": [
             *_limits(comparison, is_current, missed),
+            *_limits_of_history(index),
+            *(
+                [f"New imports with a target that no check knows: {_named(graph.unknown)}"]
+                if graph.unknown
+                else []
+            ),
             *(f"Exception without effect: {problem}" for problem in exceptions.problems),
         ],
     }
     return dict(json.loads(json.dumps(document, allow_nan=False), object_hook=_masked))
+
+
+def _graph_problems(
+    change: ChangeSet, problems: Sequence[str], missed: tuple[list[str], list[str]]
+) -> list[str]:
+    """Why a new link between files can be missing in the result."""
+
+    if not change.has_versions:
+        return [_ONLY_A_DIFF]
+    is_read = not (_refused(change) or any(missed) or any(_without_lines(change)))
+    return [*([] if is_read else [_NOT_READ]), *problems]
 
 
 def _is_of_change(finding: Finding) -> bool:
@@ -462,6 +497,7 @@ def _checks(
         ("health-drop", CHANGE_TITLES["health-drop"], whole),
         ("broken-use", CHANGE_TITLES["broken-use"], links),
         ("missing-partner", CHANGE_TITLES["missing-partner"], history),
+        *((name, title, whole) for name, title in GRAPH_TITLES.items()),
         *((name, kind.title, needs[kind.needs]) for name, kind in KINDS.items()),
     ):
         # Without a history or a description, there is nothing that could be there.
@@ -469,10 +505,12 @@ def _checks(
         outcome = Outcome.NOT_CHECKED if reason else Outcome.CLEAN
         needs_whole = name not in KINDS or bool(KINDS[name].needs)
         if not reason and needs_files and (gaps if needs_whole else no_lines):
-            outcome, reason = Outcome.PARTIAL, "not every changed file could be read"
+            outcome, reason = Outcome.PARTIAL, _NOT_READ
         elif not reason and name == "rules" and partial_rules:
             outcome = Outcome.PARTIAL
             reason = f"{partial_rules} rules could not read all that they are about"
+        elif not reason and name == "missing-partner" and not _has_history(index):
+            outcome, reason = Outcome.PARTIAL, "the Git history is incomplete"
         elif not reason and name in partial:
             outcome, reason = Outcome.PARTIAL, partial[name]
         if (
@@ -570,6 +608,19 @@ def _limits(
         yield (
             f"This change edits {' and '.join(map(_clean, edited))}. The check used the "
             "version of before, so the edit counts only after a person has merged it"
+        )
+
+
+def _has_history(index: Index) -> bool:
+    # `history` ends with an edit on the disk, but this stays until it is read again.
+    return (index.get_meta("history_read") or "").split(" ")[1:2] == [Coverage.COMPLETE]
+
+
+def _limits_of_history(index: Index) -> Iterator[str]:
+    if index.get_meta("history_read") and not _has_history(index):
+        yield (
+            "The Git history is incomplete, as in a shallow clone. Hotspots and files that usually "
+            "change together can be missing"
         )
 
 

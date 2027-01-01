@@ -2,6 +2,7 @@
 rules:
   - id: architecture.boundary
     title: Public API reaches into internal code
+    surface: appendix
     category: arch
     severity: medium
     confidence: medium
@@ -10,6 +11,7 @@ rules:
     signal: api-uses-internal
   - id: architecture.concentration
     title: Most of the code is in one file
+    surface: appendix
     category: arch
     severity: low
     confidence: high
@@ -18,6 +20,7 @@ rules:
     signal: concentration
   - id: architecture.cycles
     title: Files that import each other
+    surface: appendix
     category: arch
     severity: medium
     confidence: high
@@ -26,6 +29,7 @@ rules:
     signal: import-cycle
   - id: architecture.fan-out
     title: File that needs many others
+    surface: appendix
     category: arch
     severity: low
     confidence: high
@@ -34,6 +38,7 @@ rules:
     signal: fan-out
   - id: architecture.framework-leakage
     title: Framework in the domain code
+    surface: appendix
     category: arch
     severity: medium
     confidence: medium
@@ -42,6 +47,7 @@ rules:
     signal: framework-in-domain
   - id: architecture.invalid-dependency-direction
     title: Import against the declared layers
+    surface: appendix
     category: arch
     severity: medium
     confidence: high
@@ -51,6 +57,7 @@ rules:
 
   - id: maintainability.hotspot
     title: Complicated code that changes often
+    surface: appendix
     category: health
     severity: info
     confidence: high
@@ -60,6 +67,7 @@ rules:
     signal: hotspot
   - id: quality.clone_indicator
     title: Copied code
+    surface: appendix
     category: health
     severity: low
     confidence: medium
@@ -68,6 +76,7 @@ rules:
     same_as: health/copied-code
   - id: quality.complexity
     title: Function with many paths
+    surface: appendix
     category: health
     severity: medium
     confidence: high
@@ -77,6 +86,7 @@ rules:
     measure: {of: function, measure: cyclomatic, above: 15}
   - id: quality.nesting
     title: Deeply nested code
+    surface: appendix
     category: health
     severity: medium
     confidence: high
@@ -86,6 +96,7 @@ rules:
     measure: {of: function, measure: nesting_depth, above: 4}
   - id: technical_debt.deep-nesting
     title: Deeply nested code
+    surface: appendix
     category: health
     severity: medium
     confidence: high
@@ -94,6 +105,7 @@ rules:
     same_as: quality.nesting
   - id: technical_debt.excessive-branching
     title: Function with many branches
+    surface: appendix
     category: health
     severity: low
     confidence: high
@@ -102,6 +114,7 @@ rules:
     same_as: quality.complexity
   - id: technical_debt.excessive-parameters
     title: Function with many parameters
+    surface: appendix
     category: health
     severity: low
     confidence: high
@@ -111,6 +124,7 @@ rules:
     measure: {of: function, measure: params, above: 5}
   - id: technical_debt.large-callable
     title: Long function
+    surface: appendix
     category: health
     severity: low
     confidence: high
@@ -120,6 +134,7 @@ rules:
     measure: {of: function, measure: lines, above: 80}
   - id: technical_debt.oversized-type
     title: Long class
+    surface: appendix
     category: health
     severity: low
     confidence: high
@@ -130,6 +145,7 @@ rules:
 
   - id: testing.disabled
     title: Test that never runs
+    surface: appendix
     category: health
     severity: low
     confidence: high
@@ -151,6 +167,7 @@ rules:
         call: ["*markTestSkipped", "*markTestIncomplete"]
   - id: testing.test-001
     title: Test that never runs
+    surface: appendix
     category: health
     severity: low
     confidence: high
@@ -160,6 +177,7 @@ rules:
     same_as: testing.disabled
   - id: testing.test-002
     title: Test file without tests
+    surface: appendix
     category: health
     severity: low
     confidence: medium
@@ -170,6 +188,7 @@ rules:
     signal: test-file-without-tests
   - id: testing.test-003
     title: Test tool without tests
+    surface: appendix
     category: health
     severity: medium
     confidence: medium
@@ -181,6 +200,7 @@ rules:
     signal: test-tool-without-tests
   - id: testing.ci_gap
     title: Tests that CI does not run
+    surface: appendix
     category: health
     severity: medium
     confidence: medium
@@ -192,6 +212,7 @@ rules:
     signal: tests-not-in-ci
   - id: testing.test-005
     title: Coverage that CI does not measure
+    surface: appendix
     category: health
     severity: low
     confidence: medium
@@ -203,6 +224,7 @@ rules:
     signal: coverage-not-in-ci
   - id: quality.test_association
     title: Code without a link to a test
+    surface: appendix
     category: health
     severity: low
     confidence: low

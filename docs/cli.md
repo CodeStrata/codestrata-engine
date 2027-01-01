@@ -86,7 +86,9 @@ Writes `report.html`, `assessment.json`, `assessment.sarif`, `TOPOLOGY.html` and
 | `repository` | text | The name of the folder of the repository |
 | `duration_ms` | whole number | How long the command took |
 | `findings` | whole number | How many findings are open |
-| `code_health` | number or `null` | From 1 to 10. `null` means unknown, never 0 |
+| `code_health` | number or `null` | From 1 to 10. `null` means unknown, never 0. It is `null` when less than half of the production code was read |
+| `prod_coverage_pct` | number or `null` | How much of the production code was read, in percent of its lines, rounded down. `null` without production code |
+| `health_status` | text | `scored`, `insufficient_coverage` (less than half was read) or `no_production_code` |
 | `run_directory` | text | The folder with the reports |
 | `html_report` | text | `report.html` |
 | `json_report` | text | `assessment.json` |
@@ -100,8 +102,19 @@ codestrata assess --repo . --output out --quiet --json-summary
 ```
 
 ```json
-{"repository": "shop", "duration_ms": 1840, "findings": 2, "code_health": 9.1, "run_directory": "/work/out", "html_report": "/work/out/report.html", "json_report": "/work/out/assessment.json", "sarif_report": "/work/out/assessment.sarif", "topology_report": "/work/out/TOPOLOGY.html"}
+{"repository": "shop", "duration_ms": 1840, "findings": 2, "code_health": 9.1, "prod_coverage_pct": 100.0, "health_status": "scored", "run_directory": "/work/out", "html_report": "/work/out/report.html", "json_report": "/work/out/assessment.json", "sarif_report": "/work/out/assessment.sarif", "topology_report": "/work/out/TOPOLOGY.html"}
 ```
+
+Four fields of `assessment.json` say what the first page of the report shows:
+
+| In the file | Meaning |
+| --- | --- |
+| `first_page` | At most five entries, and often none. Each has `id`, `rule_id`, `kind`, `title`, `places`, `targets`, `why`, `change`, `done_when`, `severity`, `confidence`, `who`, `owner`, `conflicts_with`, `review`, `place` and `evidence_for`. `place` says where a credential is when none is in code that runs, such as `test code`, and is `null` otherwise. Such an entry comes last. `kind` is `fix`, `decide` (a person must answer a question) or `verify` (it may be no problem). The `id` changes when a place is added |
+| `first_page_facts` | Counts: `safety` (kinds of safety problems), `secrets_outside_production` (kinds of credentials that are only in tests, samples, documents, copied or generated code), `not_shown`, `not_confirmed` (severe findings behind the one question), `outside_production`, `severe_outside_production`, `other_tools`, `severe_other_tools` and `accepted` (severe ones with an approved exception). `all_clear` is true only when all checks for safety ran and nothing is open or waits for an answer |
+| `headline` | The one sentence at the top. `state` is `act` (a safety problem), `ask` (a person must answer something), `cannot_say` (not enough was read or checked) or `clear`, and `text` is the sentence. The words of `text` can change |
+| `set_aside_findings` | The ids of findings that stand for a folder with test, sample, copied or generated code |
+
+`next` has the full list of tasks in its own order. A task has `place` with `sample code` when its folder says so.
 
 ## `codestrata topology [PATH]`
 
@@ -164,10 +177,28 @@ Checks a change. [Check a change](pr-check.md) explains it.
 | `--base` | What a branch or pull request will be merged into |
 | `--ingest-sarif` | As for `assess` |
 | `--sarif-commit` | As for `assess` |
-| `--format` | `text`, `json`, `github` or `sarif`. Default: `text` |
+| `--format` | `text`, `json`, `github`, `sarif` or `html`. Default: `text` |
+| `--output` | With `--format html`: the file to write. Without it, the page is the standard output |
 | `--description` | A file with the description of the change |
 | `--comment` | With `--format github`: a file for the text of a comment |
+| `--report-url` | With `--format github`: the `https` address of the HTML report, for a link in the comment. Anything else gives code `2` |
 | `--fail-on` | Code `1` on a new finding this severe or worse, and when something could not be checked completely |
+
+With `--format json`, `graph_diff` compares the links between production files before and after the change:
+
+| Field of `graph_diff` | Value |
+| --- | --- |
+| `status` | `complete`, or `partial` when something can be missing |
+| `reasons` | Why the status is `partial`. Empty for `complete` |
+| `new_cycles` | Files that need each other in a circle since this change: `files` (the first one also ends the list), and the link that closes it as `source`, `target` and `line`. `package_only` says that it leads through a Python package that can load it in any order |
+| `new_crossings` | New links against the layers: `source`, `target`, `line`, `rule`, `configured` and `reason`. With `configured: false`, folder names gave a hint and `rule` can be `null` |
+| `new_external_edges` | Data stores and AI services that a file did not connect to before: `path`, `line`, `kind` (`datastore` or `ai_provider`), `name`, `target` (such as `datastore:postgresql` or `ai:openai`) and `via` |
+| `broken_cycles` | Cycles that are gone, at most 10, with the fields of `new_cycles`, but without `package_only`. `line` is `null` |
+| `edge_counts` | How many links are new and gone: `added` and `removed` |
+| `nearby` | For a picture: `files` with the `path` and `change` (`added`, `deleted`, `modified`, `renamed` or `copied`) of the changed files, and at most 60 `links` from and to them with `source`, `target` and `state` (`new`, `gone` or `same`). `more_files` and `more_links` count what is left out |
+
+The same results are findings of the rules `change/new-cycle`, `change/new-crossing` and `change/new-service`, in every
+format.
 
 ## `codestrata exception propose FINDING [PATH]`
 

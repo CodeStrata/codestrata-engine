@@ -73,7 +73,7 @@ def test_another_file_on_the_disk_is_a_gap(repo: Repo) -> None:
     (repo.root / "app.py").write_text("x = 3\n")
     document = repo.check()
     assert outcomes(document)["phantom-import"] == "not_checked"
-    assert gaps(document) == {"phantom-import", "broken-use"}
+    assert gaps(document) == {"phantom-import", "broken-use", "new-cycle", "new-crossing"}
 
 
 @pytest.mark.skipif(os.name != "posix" or os.uname().sysname == "Darwin", reason="needs any bytes")

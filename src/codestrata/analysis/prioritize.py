@@ -8,15 +8,16 @@ the finding. All weights are a judgement and stand in this file.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from math import log2
 
 from codestrata.analysis.dead_code import RULES as DEAD_CODE
 from codestrata.analysis.hotspots import file_hotspots
-from codestrata.contracts import Category, Confidence, Finding, FindingStatus, Severity
+from codestrata.contracts import Category, Confidence, Finding, FindingStatus, Role, Severity
 from codestrata.db import Index
+from codestrata.ingest.traverse import set_aside
 
 
 class Effort(StrEnum):
@@ -68,6 +69,8 @@ class Task:
     # From 1 to 2, or None when the file has no place in the ranking.
     hotspot: float | None
     score: float
+    # `sample code` for a file in a folder with such a name. It ranks below production code.
+    place: str = ""
 
 
 def prioritize(index: Index, findings: Iterable[Finding]) -> tuple[Task, ...]:
@@ -80,12 +83,15 @@ def prioritize(index: Index, findings: Iterable[Finding]) -> tuple[Task, ...]:
         item.path: 1 + log2(1 + item.value) / log2(1 + highest) if highest else 1.0
         for item in ranked
     }
+    paths = dict(
+        index.connection.execute("SELECT id, cyclomatic FROM symbols WHERE cyclomatic IS NOT NULL")
+    )
     groups: dict[tuple[str, str], list[Finding]] = defaultdict(list)
     for finding in findings:
         if finding.status not in _NOT_TO_DO:
             groups[_kind(finding), finding.path].append(finding)
-    tasks = [_task(items, heat.get(path)) for (_, path), items in groups.items()]
-    return tuple(sorted(tasks, key=lambda t: (-t.score, t.path, t.rule_id)))
+    tasks = [_task(items, heat.get(path), paths) for (_, path), items in groups.items()]
+    return tuple(sorted(tasks, key=lambda t: (bool(t.place), -t.score, t.path, t.rule_id)))
 
 
 def _kind(finding: Finding) -> str:
@@ -98,8 +104,11 @@ def _gain(finding: Finding) -> float:
     return _GAIN[finding.severity] * _CERTAINTY[finding.confidence]
 
 
-def _task(findings: list[Finding], hotspot: float | None) -> Task:
-    findings.sort(key=lambda f: (-_gain(f), f.line_start or 0, f.id))
+def _task(findings: list[Finding], hotspot: float | None, paths: Mapping[str, int]) -> Task:
+    # Of several long functions, the worst one is what the task says, and not the first one.
+    findings.sort(
+        key=lambda f: (-_gain(f), -paths.get(f.symbol_id or "", 0), f.line_start or 0, f.id)
+    )
     first = findings[0]
     effort = _BY_RULE.get(first.rule_id) or _BY_CATEGORY[first.category]
     # Ten findings in a file are worse than one, but not ten times as bad, and cost more too.
@@ -114,4 +123,5 @@ def _task(findings: list[Finding], hotspot: float | None) -> Task:
         effort,
         None if hotspot is None else round(hotspot, 2),
         round(gain * (hotspot or 1.0) / _COST[effort], 2),
+        aside.reason if (aside := set_aside(first.path, Role.PROD)) else "",
     )

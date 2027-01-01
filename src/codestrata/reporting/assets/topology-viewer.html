@@ -962,6 +962,7 @@ function showSummary() {
   const [score, unit] = byId("score").children;
   const average = summary.avgHealth ?? null;
   score.textContent = average === null ? "?" : average.toFixed(1);
+  if (summary.codeRead) byId("score").title = summary.codeRead;
   unit.append(average === null ? "unknown" : "of 10", make("br"), "Code Health");
   const counts = summary.bandCounts ?? {};
   for (const band of [...BANDS, { id: "unknown", name: "unknown", color: UNKNOWN }]) {

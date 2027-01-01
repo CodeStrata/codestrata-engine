@@ -2,6 +2,18 @@
 rules:
   - id: security.private-key-material
     title: Private key in the repository
+    surface: page1
+    page:
+      title: "Replace the private key that is in the code"
+      why: "Everyone who can read this repository can use the key. It stays in the history of Git, so deleting the line is not enough."
+      change:
+        - "Make a new key, and load it from a secret store"
+        - "Replace the old key wherever it was used"
+        - "Remove the key from the repository"
+        - "Decide whether the history of Git needs to be cleaned"
+      done_when: "The old key is no longer accepted anywhere, and a person confirms that."
+      owner: "A key to one of your systems is readable by everyone who sees the code."
+      who: person
     category: security
     severity: high
     test_severity: low
@@ -21,6 +33,18 @@ rules:
 
   - id: security.provider-token
     title: Access token of a known service
+    surface: page1
+    page:
+      title: "Revoke the access token that is in the code"
+      why: "Everyone who can read this repository can use the token. It stays in the history of Git, so deleting the line is not enough."
+      change:
+        - "Give the app a new token from a secret store, so that nothing depends on this line"
+        - "Revoke the old token at its service"
+        - "Remove the line"
+        - "Check the history of Git for other tokens"
+      done_when: "The service no longer accepts the old token, and a person confirms that."
+      owner: "A password to one of your services is readable by everyone who sees the code."
+      who: person
     category: security
     severity: high
     test_severity: medium
@@ -29,7 +53,7 @@ rules:
     controls: [CWE-798, "SSDF:PS.1", "800-53:IA-5"]
     roles: [prod, config, doc]
     is_secret: true
-    message: This line holds an access token in the format of a known service.
+    message: "This line holds {service}."
     help: Revoke the token at the service, and load a new one from a secret store or the environment.
     text:
       - line: '(?<![A-Za-z0-9])(?:(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,}|npm_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_-]{20,}|xox[abpr]-[A-Za-z0-9-]{20,}|[sr]k_live_[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{30,}|sk-(?:proj-)?[A-Za-z0-9_-]{40,}|AIza[A-Za-z0-9_-]{35})(?![A-Za-z0-9])'
@@ -37,6 +61,7 @@ rules:
 
   - id: security.credential-literal
     title: Credential in a configuration file
+    surface: appendix
     category: security
     severity: high
     confidence: medium
@@ -53,6 +78,7 @@ rules:
 
   - id: security.placeholder-credential
     title: Placeholder where a credential belongs
+    surface: appendix
     category: security
     severity: low
     confidence: medium
@@ -68,6 +94,17 @@ rules:
 
   - id: security.tls-verification-disabled
     title: Certificates are not checked
+    surface: page1
+    page:
+      title: "Switch the check of certificates on again"
+      why: "Without this check, someone between your app and the other server can read and change what they send, passwords included."
+      change:
+        - "Remove the setting"
+        - "For a private certificate authority, add its certificate"
+        - "Test the connection"
+      done_when: "The connection works without the setting."
+      owner: "Someone on the network can read and change what your app sends."
+      who: agent_with_review
     category: security
     severity: high
     confidence: medium
@@ -86,6 +123,17 @@ rules:
 
   - id: security.hostname-verification-disabled
     title: Host names are not checked
+    surface: page1
+    page:
+      title: "Check the name of the server again"
+      why: "Any valid certificate is accepted for any server, so another server can pretend to be the right one."
+      change:
+        - "Remove the setting"
+        - "Use a certificate that names the host"
+        - "Test the connection"
+      done_when: "The connection works with the check of the name switched on."
+      owner: "Another server can pretend to be the one that your app trusts."
+      who: agent_with_review
     category: security
     severity: high
     confidence: medium
@@ -100,6 +148,16 @@ rules:
 
   - id: security.authentication-disabled
     title: Authentication is off
+    surface: page1
+    page:
+      title: "Switch the sign-in on again"
+      why: "Anyone who can reach this service can use it without a password."
+      change:
+        - "Switch authentication on in this file"
+        - "If the file is only for a computer without real data, say so in its name"
+      done_when: "The service refuses a request without a sign-in."
+      owner: "Anyone who finds this service can use it without a password."
+      who: agent_with_review
     category: security
     severity: high
     confidence: medium
@@ -114,6 +172,7 @@ rules:
 
   - id: security.permissive-cors-origin
     title: Every website may call this service
+    surface: appendix
     category: security
     severity: medium
     confidence: medium
@@ -128,6 +187,7 @@ rules:
 
   - id: security.debug-enabled
     title: Debug mode is on
+    surface: appendix
     category: security
     severity: medium
     confidence: low

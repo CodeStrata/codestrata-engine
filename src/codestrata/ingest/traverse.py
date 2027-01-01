@@ -25,29 +25,46 @@ from codestrata.contracts import FileRecord, ParseStatus, RepoPath, Role
 PARSED_LANGUAGES = frozenset({"csharp", "java", "javascript", "php", "python", "typescript"})
 _LANGUAGES = {
     "c": "c h",
+    "clojure": "clj cljc cljs",
+    "cobol": "cbl cob",
     "cpp": "cc cpp cxx hh hpp hxx",
     "csharp": "cs",
     "css": "css less sass scss",
     "dart": "dart",
+    "elixir": "ex exs",
+    "erlang": "erl hrl",
+    "fortran": "f90 f95",
+    "fsharp": "fs fsx",
     "go": "go",
     "groovy": "gradle groovy",
+    "haskell": "hs",
     "html": "htm html",
     "java": "java",
     "javascript": "cjs js jsx mjs",
+    "julia": "jl",
     "kotlin": "kt kts",
+    "lua": "lua",
     "objective-c": "m mm",
+    "ocaml": "ml mli",
+    "pascal": "pas",
+    "perl": "pl pm",
     "php": "php phtml",
     "python": "py pyi pyw",
+    "r": "r",
     "ruby": "rb",
     "rust": "rs",
     "scala": "scala",
     "shell": "bash ksh sh zsh",
+    "solidity": "sol",
     "sql": "sql",
     "svelte": "svelte",
     "swift": "swift",
+    "tcl": "tcl",
     "typescript": "cts mts ts tsx",
+    "vbscript": "vbs",
     "visual-basic": "vb",
     "vue": "vue",
+    "zig": "zig",
 }
 _LANGUAGE_BY_SUFFIX = {
     suffix: language for language, suffixes in _LANGUAGES.items() for suffix in suffixes.split()
@@ -68,7 +85,8 @@ _VENDOR = frozenset("extern external third-party third_party thirdparty vendor v
 # Build output, unless it is below a source directory: src/build/ is often real code.
 _OUTPUT = frozenset("build dist obj out target".split())
 _SOURCE = frozenset("app lib source src".split())
-_GENERATED = frozenset("__generated__ autogen generated".split())
+# `.output` is what Nuxt builds. It is code of others and of tools, also when it is in Git.
+_GENERATED = frozenset("__generated__ .output autogen generated".split())
 _GENERATED_NAME = re.compile(
     r"\.min\.(?:js|css|mjs)$|_pb2(?:_grpc)?\.pyi?$|_pb\.(?:js|d\.ts)$|\.pb\.go$"
     r"|\.(?:g|g\.i|designer|generated)\.cs$|\.(?:gen|generated)\.[a-z]+$",
@@ -83,6 +101,16 @@ _TEST_NAME = re.compile(
     r"^test_[^/]*\.py$|_test\.(?:py|go)$|^conftest\.py$|\.(?:test|spec|cy)\.[cm]?[jt]sx?$"
     r"|(?:Test|Tests|TestCase|IT)\.(?:java|cs|php|kt)$"
 )
+# Test folders that are there to be read.
+_SAMPLES = frozenset("examples samples".split())
+_SAMPLE_FOLDER = re.compile(r"^(?:samples?[_-].+|.+[_-]samples?|demos?|docs_src|codefixes)$")
+# Below it, Maven and Gradle have the code of the product, whatever a package is called.
+_MAIN = "src/main/"
+# A bundle is JavaScript or CSS with hundreds of letters in each line.
+_BUNDLED = frozenset("cjs css js mjs".split())
+_BUNDLE_BYTES = 5_000
+_BUNDLE_LINE = 500
+_BUNDLE_SHORT = 3
 _DOC = frozenset("doc docs documentation".split())
 _DOC_SUFFIXES = frozenset("adoc markdown md mdx rst txt".split())
 _DOC_NAME = re.compile(r"^(?:authors|changelog|contributing|copying|licen[cs]e|notice|readme)\b")
@@ -95,6 +123,17 @@ _CONFIG_NAME = re.compile(
     r"|^\.env\b|^cmakelists\.txt$|^(?:requirements|constraints)[^/]*\.txt$"
 )
 _CONFIG_SCRIPT = re.compile(r"\.config\.[cm]?[jt]s$")
+
+# `.env.example` and the like, whose values are for people. `template.yaml` is what AWS SAM runs.
+SAMPLE_FILE = re.compile(
+    r"(?i)(?:^|[._-])(?:example|sample)s?(?:[._-]|$)|\.(?:template|dist|tmpl)$"
+)
+_WHY = {
+    Role.VENDOR: (_VENDOR, "copied code"),
+    Role.GENERATED: (_GENERATED | _OUTPUT, "generated code"),
+    Role.TEST: (_TEST, "test code"),
+    Role.DOC: (_DOC, "documentation"),
+}
 
 _REPO_PATH = TypeAdapter[str](RepoPath)
 # O_NONBLOCK keeps a named pipe from blocking. Windows has neither flag.
@@ -111,6 +150,14 @@ class Skipped:
     """A path that is not in the index, and why. `path` is safe to print."""
 
     path: str
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class Aside:
+    """Why a file is not production code, and the folder that says so."""
+
+    folder: str
     reason: str
 
 
@@ -199,11 +246,14 @@ def _record(root: Path, path: str, max_bytes: int) -> FileRecord:
     content = read_file(root / path, max_bytes)
     language = detect_language(path)
     parsed = language in PARSED_LANGUAGES
+    role = detect_role(path)
+    if role is Role.PROD and content is not None and _is_bundle(path, content):
+        role = Role.GENERATED
     return FileRecord(
         path=path,
         sha256="" if content is None else hashlib.sha256(content).hexdigest(),
         language=language,
-        role=detect_role(path),
+        role=role,
         loc=0 if content is None else count_lines(content),
         parse_status=(
             ParseStatus.UNKNOWN if parsed or content is None else ParseStatus.UNSUPPORTED
@@ -258,7 +308,8 @@ def detect_role(path: str) -> Role:
         return Role.VENDOR
     if _is_generated(folders, name):
         return Role.GENERATED
-    if not _TEST.isdisjoint(folders) or _TEST_NAME.search(name):
+    above = _above_main(folders)
+    if not _TEST.isdisjoint(above) or (above == folders and _TEST_NAME.search(name)):
         return Role.TEST
     suffix, lower = _suffix(name), name.lower()
     is_code = suffix in _LANGUAGE_BY_SUFFIX
@@ -271,6 +322,60 @@ def detect_role(path: str) -> Role:
     if suffix in _CONFIG_SUFFIXES or ".github" in folders:
         return Role.CONFIG
     return Role.PROD
+
+
+def _above_main(folders: list[str]) -> list[str]:
+    """The folders whose names can make a test. Below `src/main/` they are names of packages."""
+
+    place = f"/{'/'.join(folders)}/".find(f"/{_MAIN}")
+    return folders if place < 0 else f"/{'/'.join(folders)}/"[:place].strip("/").split("/")
+
+
+def set_aside(path: str, role: Role) -> Aside | None:
+    """Which folder makes a file no production code, and what it is instead. None for production
+    code, unless its folder is named like a sample."""
+
+    *directories, name = path.split("/")
+    folders = [directory.lower() for directory in directories]
+    names, reason = _WHY.get(role, (frozenset(), ""))
+    if role is Role.PROD or (role is Role.CONFIG and not reason):
+        # `com.example` below `src/main/` is only the name of a package.
+        found = [n for n, f in enumerate(_above_main(folders)) if _SAMPLE_FOLDER.match(f)]
+        if not found and not (role is Role.CONFIG and SAMPLE_FILE.search(name)):
+            return None
+        reason = "sample code"
+    else:
+        found = [n for n, folder in enumerate(folders) if folder in names]
+        if found and folders[found[0]] in _SAMPLES:
+            reason = "sample code"
+    last = found[0] + 1 if found else len(directories)
+    return Aside("/".join(directories[:last]) + "/" if last else "", reason)
+
+
+# Not the slashes of an address in a text.
+_LINE_COMMENT = re.compile(rb"(?:^|(?<=[;\s]))//.*")
+
+
+def _is_bundle(path: str, content: bytes) -> bool:
+    if _suffix(path.rpartition("/")[2]) not in _BUNDLED or len(content) < _BUNDLE_BYTES:
+        return False
+    # The first comment names the license. Code of a person next to one long line is no bundle.
+    text = re.sub(rb"\A\s*/\*.*?\*/", b"", content, count=1, flags=re.DOTALL)
+    lines = [_LINE_COMMENT.sub(b"", _joined(line)).strip() for line in text.split(b"\n")]
+    short = sum(0 < len(line) < _BUNDLE_LINE for line in lines)
+    long = sum(len(line) for line in lines if len(line) >= _BUNDLE_LINE)
+    return short <= _BUNDLE_SHORT and long >= _BUNDLE_BYTES * 9 // 10
+
+
+def _joined(line: bytes) -> bytes:
+    """One line without its comments, so that a comment makes no line long."""
+
+    first, *others = line.split(b"/*")
+    parts = [first]
+    for other in others:
+        _, end, rest = other.partition(b"*/")
+        parts.append(rest if end else b"/*" + other)
+    return b"".join(parts)
 
 
 def _is_generated(folders: list[str], name: str) -> bool:

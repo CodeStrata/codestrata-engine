@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import builtins
 from collections import defaultdict, deque
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from itertools import chain
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -31,7 +31,7 @@ from codestrata.contracts import (
 from codestrata.db import EdgeRow, Index
 from codestrata.ingest.modules import PythonModules, ScriptModules
 
-_FAMILIES = {
+FAMILIES = {
     "csharp": "csharp",
     "java": "java",
     "javascript": "script",
@@ -115,6 +115,18 @@ class _Found(NamedTuple):
 
 _NOTHING = _Found((), Resolution.HEURISTIC)
 
+
+class FileUse(NamedTuple):
+    """One place in a file that needs something else."""
+
+    line: int
+    kind: EdgeKind
+    module: str  # as it is written, "" for a name without one
+    name: str
+    files: tuple[str, ...]  # of the repository, where this certainly leads
+    is_local: bool  # certainly something of the repository, and no package
+
+
 # The qualified name of a type, what is inside it, and how certain it is that this is the type.
 type _Lineage = list[tuple[str, dict[str, list[_Symbol]], Resolution]]
 
@@ -166,8 +178,75 @@ def link(
     return linker.edges() if calls_of is None else linker.calls(calls_of)
 
 
+def is_modular(language: str | None) -> bool:
+    """Whether a file has to import another one before it can use it."""
+
+    return FAMILIES.get(language or "") in _MODULAR
+
+
+class FileLinker:
+    """The certain links of single files, with their lines."""
+
+    def __init__(
+        self, root: Path, index: Index, max_file_bytes: int, places: Mapping[str, Path]
+    ) -> None:
+        """`places` says where a file is, when it is not in `root`."""
+
+        self._linker = _Linker(root, index, max_file_bytes, places)
+        self._has_bases = False
+
+    def settings(self, paths: Iterable[str]) -> object:
+        return self._linker.scripts.settings(paths)
+
+    def has_cut_settings(self, paths: Iterable[str]) -> bool:
+        return self._linker.scripts.has_cut(paths)
+
+    def uses(self, path: str) -> Iterator[FileUse]:
+        linker = self._linker
+        file = linker.files.get(path)
+        if file is None:
+            return
+        rows = linker.index.connection.execute(
+            "SELECT line, kind, src_id, name, qualifier, is_dynamic FROM refs "
+            "WHERE path = ? ORDER BY ord",
+            (path,),
+        ).fetchall()
+        imports = iter(file.imports)
+        for line, kind, src, name, qualifier, is_dynamic in rows:
+            if kind == EdgeKind.IMPORT:
+                found = linker._import(file, next(imports))
+            elif file.family in _MODULAR:
+                continue  # It needs an import, which is in here already.
+            else:
+                self._load_bases()
+                use = _Use(path, src, name, qualifier, is_dynamic)
+                if kind == EdgeKind.INHERIT:
+                    found = linker._inherited_base(use, linker._base(use))
+                else:
+                    found = linker._link(use, linker._shared_scope(path, src))
+            is_certain = found.resolution in {Resolution.EXACT, Resolution.CONFIG}
+            ends = [t.partition("::")[0] for t in found.targets]
+            files = tuple(dict.fromkeys(end for end in ends if is_certain and end in linker.files))
+            # A namespace of the repository has no target. In C#, a package can add to it.
+            is_namespace = file.family in {"java", "php"} and not found.targets
+            yield FileUse(
+                line, EdgeKind(kind), qualifier or "", name, files, bool(files) or is_namespace
+            )
+
+    def _load_bases(self) -> None:
+        if not self._has_bases:
+            deque(self._linker._inherits(), maxlen=0)
+            self._has_bases = True
+
+
 class _Linker:
-    def __init__(self, root: Path, index: Index, max_file_bytes: int) -> None:
+    def __init__(
+        self,
+        root: Path,
+        index: Index,
+        max_file_bytes: int,
+        places: Mapping[str, Path] | None = None,
+    ) -> None:
         self.index = index
         self.files: dict[str, _File] = {}
         self.symbols: dict[str, _Symbol] = {}
@@ -195,12 +274,12 @@ class _Linker:
             "SELECT path, sha256, language FROM files ORDER BY path"
         ):
             hashes[path] = sha256
-            if family := _FAMILIES.get(language):
+            if family := FAMILIES.get(language):
                 self.files[path] = _File(path, family)
         self._load_symbols()
         self._load_imports()
         self.python = PythonModules([p for p, f in self.files.items() if f.family == "python"])
-        self.scripts = ScriptModules(root, hashes, max_file_bytes)
+        self.scripts = ScriptModules(root, hashes, max_file_bytes, places)
 
     def _load_symbols(self) -> None:
         for *fields, kind, is_exported, params in self.index.connection.execute(

@@ -18,7 +18,7 @@ from codestrata.ingest.git import GitError, git_items
 from codestrata.ingest.git_history import differing
 from codestrata.ingest.traverse import PARSED_LANGUAGES, decode, detect_language
 
-_IMPORT = re.compile(r"\b(?:import|from|require\w*|include\w*|use|using|export)\b")
+IMPORT = re.compile(r"\b(?:import|from|require\w*|include\w*|use|using|export)\b")
 
 
 @dataclass(frozen=True)
@@ -41,7 +41,7 @@ class Surroundings:
             path
             for path, text in self.texts.items()
             if text is None
-            or any(_IMPORT.search(line) and wanted.search(line) for line in text.splitlines())
+            or any(IMPORT.search(line) and wanted.search(line) for line in text.splitlines())
         }
 
     def _with(self, wanted: re.Pattern[str]) -> set[str]:

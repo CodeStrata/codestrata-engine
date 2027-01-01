@@ -671,10 +671,11 @@ follows is an additional permission of the copyright holder.
 License, version 3 ("AGPLv3")
 
   "Generated Output" means the files TOPOLOGY.html, report.html,
-assessment.json, assessment.sarif and topology.json that CodeStrata Engine
-writes when it is run, under these or other file names. It includes the
-parts of CodeStrata Engine, such as page templates, styles, scripts and the
-map viewer, that CodeStrata Engine itself copies into these files.
+pr-report.html, assessment.json, assessment.sarif and topology.json that
+CodeStrata Engine writes when it is run, under these or other file names. It
+includes the parts of CodeStrata Engine, such as page templates, styles,
+scripts and the map viewer, that CodeStrata Engine itself copies into these
+files.
 
   It makes no difference whether an unmodified or a modified CodeStrata
 Engine wrote the file. Files are Generated Output also when you modified

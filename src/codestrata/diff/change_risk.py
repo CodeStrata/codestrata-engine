@@ -68,6 +68,7 @@ MAX_LISTED = 5
 # A smaller difference is one more parameter or condition.
 HEALTH_DROP = 0.5
 NEW_FILE_DROP = 2.0
+HEALTHY = 8.0  # A file that stays here can lose a little without much harm.
 _MAX_REACHED = 20_000
 # The most lines of a finding that are looked at.
 _MAX_LINES = 300
@@ -265,14 +266,14 @@ def new_findings(comparison: Comparison) -> list[Finding]:
     return found
 
 
-def fixed_findings(comparison: Comparison) -> int:
-    """How many findings of before are gone."""
+def fixed_findings(comparison: Comparison, unread: Collection[str]) -> int:
+    """How many findings of before are gone. In a file that nobody could read now, none is."""
 
     after = {item.id for item in comparison.after.index.findings()}
     return sum(
         item.id not in after
         for item in comparison.before.index.findings()
-        if "/" not in item.rule_id
+        if "/" not in item.rule_id and item.path not in unread
     )
 
 
@@ -580,11 +581,13 @@ def health_findings(changes: Iterable[HealthChange]) -> Iterator[Finding]:
         if after is None or (before or 10.0) - after < (HEALTH_DROP if before else NEW_FILE_DROP):
             continue
         is_red = after < RED_BELOW and (before is None or before >= RED_BELOW)
+        drop = round((before or 10.0) - after, 2)
+        is_small = drop < 1 or (after >= HEALTHY and drop < 2)
         was = f"from {before} to {after}" if before else f"at {after} in a new file"
         reasons = ", ".join(item.reasons[:3])
         yield change_finding(
             "health-drop",
-            Severity.MEDIUM if is_red or (before or 10.0) - after >= 1 else Severity.LOW,
+            Severity.MEDIUM if is_red or not is_small else Severity.LOW,
             item.path,
             f"Code Health goes {was}: {reasons}."
             if before
@@ -624,6 +627,7 @@ _MAX_STRUCTURE = 25  # Long and nested code has many names, but is one problem.
 _MAX_SIZE = 15
 _MAX_REACH = 15
 _MAX_HOTSPOTS = 15
+_MAX_GRAPH = 25  # So that a security finding still stands out.
 
 
 def assess_risk(
@@ -631,15 +635,19 @@ def assess_risk(
     findings: Iterable[Finding],
     reach: Reach | None,
     hotspots: Sequence[tuple[int, str]],
+    graph_rules: Collection[str] = (),
 ) -> ChangeRisk:
     """The score, and where its points come from.
 
     The points are a judgement and stand in this file. Findings of the change count most, because
-    size and place alone say only how much care a review needs.
+    size and place alone say only how much care a review needs. The findings of `graph_rules` are
+    about links between files and have a limit of their own.
     """
 
     factors = []
-    counted = [finding for finding in findings if finding.status in OPEN_STATUSES]
+    still_open = [finding for finding in findings if finding.status in OPEN_STATUSES]
+    counted = [finding for finding in still_open if finding.rule_id not in graph_rules]
+    linked = [finding for finding in still_open if finding.rule_id in graph_rules]
     counts = Counter(finding.severity for finding in counted)
     structure = Counter(f.severity for f in counted if f.category is Category.HEALTH)
     points = min(_MAX_STRUCTURE, _points(structure)) + _points(counts - structure)
@@ -648,6 +656,10 @@ def assess_risk(
             f"{counts[severity]} {severity}" for severity in Severity if counts[severity]
         )
         factors.append(Factor("findings", min(points, _MAX_FINDINGS), f"New findings: {text}"))
+    if points := min(_MAX_GRAPH, _points(Counter(finding.severity for finding in linked))):
+        count = sum(finding.severity is not Severity.INFO for finding in linked)
+        text = f"New cycles or links against the layers: {count}"
+        factors.append(Factor("graph", points, text))
     lines = changed_lines(files)
     if size := min(_MAX_SIZE, lines // 50):
         factors.append(Factor("size", size, f"{lines} changed lines to review"))

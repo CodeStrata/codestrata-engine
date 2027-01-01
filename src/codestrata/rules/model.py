@@ -125,6 +125,17 @@ class Signal:
     is_about_line: bool = False
 
 
+class Page(_Model):
+    """What a rule says on the first page of a report, for people who do not read code."""
+
+    title: Annotated[str, Field(min_length=1)]  # what to do, with a verb first
+    why: Annotated[str, Field(min_length=1)]
+    change: Names = Field(min_length=1)
+    done_when: Annotated[str, Field(min_length=1)]
+    owner: Annotated[str, Field(min_length=1)]  # one sentence for the owner of the business
+    who: Literal["agent", "agent_with_review", "person"]
+
+
 class Rule(_Model):
     id: Annotated[str, Field(pattern=r"^[a-z][a-z_]*\.[a-z0-9_-]+$")]
     title: Annotated[str, Field(min_length=1)]
@@ -142,6 +153,11 @@ class Rule(_Model):
     is_secret: bool = False
     # Rules that say more about the same line. Then this one stays silent.
     yields_to: Names = ()
+    # Whether the first page can show it. Only a rule that is mostly right on real code can (EN-36).
+    surface: Literal["page1", "appendix"] = "appendix"
+    page: Page | None = None
+    # What a reader must know about every finding of it.
+    label: str = ""
 
     sites: tuple[SiteCheck, ...] = ()
     settings: tuple[SettingCheck, ...] = ()
@@ -166,6 +182,8 @@ class Rule(_Model):
         others = (self.signal, self.same_as, self.unavailable)
         if sum(bool(check) for check in others) + any(checks) != 1:
             raise ValueError(f"{self.id}: needs checks, or one signal, same_as or unavailable")
+        if (self.surface == "page1") != (self.page is not None):
+            raise ValueError(f"{self.id}: a rule of the first page needs its texts, and no other")
         return self
 
 

@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from tests.diff.repository import Repo, outcomes, rules
 
+from codestrata.diff import slop_checks
 from codestrata.diff.changes import read_diff
 from codestrata.diff.slop_checks import KINDS
 
@@ -260,6 +261,11 @@ def test_an_error_that_is_not_swallowed(repo: Repo, path: str, text: str) -> Non
     [
         ("shop/a.py", "x = 1\nprint(x)\n", 2),
         ("shop/a.py", "breakpoint()\n", 1),
+        # Only the syntax says that a file is a command.
+        ("shop/a.py", "# import argparse\nx = 'import typer'\nprint(x)\n", 3),
+        ("shop/a.py", "import click_shop\nfrom shop import click\nprint(click)\n", 3),
+        ("shop/a.py", "if __name__ == 'shop':\n    print(1)\n", 2),
+        ("shop/run.py", "import argparse\nbreakpoint()\n", 2),
         ("shop/cli.py", "import pdb\npdb.set_trace()\n", 2),
         ("tests/test_x.py", "breakpoint()\n", 1),
         ("web/a.ts", "console.log('here');\n", 1),
@@ -279,6 +285,12 @@ def test_a_debug_leftover(repo: Repo, path: str, text: str, line: int) -> None:
     [
         ("shop/cli.py", "print(1)\n"),
         ("scripts/a.py", "print(1)\n"),
+        ("shop/a.py", 'def run():\n    print(1)\n\n\nif __name__ == "__main__":\n    run()\n'),
+        ("shop/a.py", "if ('__main__' == __name__):\n    print(1)\n"),
+        ("shop/a.py", "import argparse\n\nprint(argparse)\n"),
+        ("shop/a.py", "from typer import Typer\n\nprint(Typer)\n"),
+        ("shop/a.py", "import os, click.core as c\n\nprint(c)\n"),
+        ("shop/management/commands/pay.py", "print(1)\n"),
         ("bin/run.js", "console.log(1);\n"),
         ("tests/test_x.py", "print(1)\n"),
         ("shop/a.py", "# print(1)\ntext = 'print(1)'\nself.print(1)\nblueprint(1)\n"),
@@ -290,6 +302,15 @@ def test_output_that_is_meant(repo: Repo, path: str, text: str) -> None:
     repo.commit({"shop/talks.py": "print('old')\n"})
     repo.stage({path: text})
     assert found(repo.check(), "debug-leftover") == []
+
+
+def test_a_file_with_much_output(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Whether it is a command is asked once, and not for every line.
+    asked: list[object] = []
+    monkeypatch.setattr(slop_checks, "_is_command", lambda code: bool(asked.append(code)))
+    repo.stage({"shop/a.py": "print(1)\n" * 50})
+    assert len(found(repo.check(), "debug-leftover")) == 50
+    assert len(asked) == 1
 
 
 def test_dependencies(repo: Repo) -> None:

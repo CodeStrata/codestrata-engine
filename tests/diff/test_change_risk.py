@@ -8,7 +8,13 @@ from tests.diff.repository import NOW, Repo, outcomes, rules
 from codestrata.config import Config
 from codestrata.contracts import OriginTool, Severity, finding_id
 from codestrata.db import open_index
-from codestrata.diff.change_risk import Level, assess_risk, change_finding
+from codestrata.diff.change_risk import (
+    HealthChange,
+    Level,
+    assess_risk,
+    change_finding,
+    health_findings,
+)
 from codestrata.diff.changes import read_diff, read_staged
 from codestrata.diff.check import check_change
 from codestrata.ingest import ingest_repository
@@ -138,6 +144,26 @@ def test_health_that_goes_down(repo: Repo) -> None:
     finding = next(f for f in document["findings"] if f["rule_id"] == "change/health-drop")
     assert "from 10.0 to" in finding["message"]
     assert outcomes(document)["health-drop"] == "found"
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "severity"),
+    [
+        (10.0, 8.8, "low"),
+        (9.9, 8.0, "low"),
+        (10.0, 8.0, "medium"),
+        (9.0, 7.9, "medium"),
+        (4.0, 2.8, "medium"),
+        (7.5, 6.9, "low"),  # As before, less than one point.
+        (6.2, 5.6, "medium"),
+        (None, 7.5, "medium"),
+        (None, 8.5, None),
+        (9.0, 8.6, None),
+    ],
+)
+def test_how_much_a_drop_counts(before: float | None, after: float, severity: str | None) -> None:
+    change = HealthChange("a.py", before, after, ("brain-method",))
+    assert [f.severity for f in health_findings([change])] == ([severity] if severity else [])
 
 
 def test_health_that_goes_up_or_was_always_low(repo: Repo) -> None:

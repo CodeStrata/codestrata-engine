@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en" class="cs-theme-light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{ change.name }}: CodeStrata check of a change</title>
+<style>
+{{ tokens }}
+@font-face { font-family: "Google Sans Flex"; src: url(data:font/woff2;base64,{{ sans }}) format("woff2"); font-weight: 100 1000; }
+@font-face { font-family: "IBM Plex Mono"; src: url(data:font/ttf;base64,{{ mono }}) format("truetype"); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--cs-canvas); color: var(--cs-ink); font: 15px/1.5 "Google Sans Flex", system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: inherit; text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--cs-focus); outline-offset: 2px; }
+code { font-family: var(--cs-font-mono); font-size: 0.87em; overflow-wrap: anywhere; }
+header { border-bottom: 1px solid var(--cs-line); }
+header > div, main, footer { max-width: 1120px; margin: 0 auto; padding: var(--cs-space-xl); }
+header > div { display: flex; gap: var(--cs-space-l); align-items: center; }
+header > div > div { min-width: 0; }
+header svg { width: 56px; height: 56px; padding: 4px; flex: none; background: var(--cs-mark-bg); border-radius: 10px; }
+h1 { margin: 0; font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
+header p { margin: 4px 0 0; color: var(--cs-muted); }
+.cs-dark { margin-left: auto; }
+section { margin-bottom: var(--cs-space-2xl); }
+h2 { font-size: 20px; margin: 0 0 var(--cs-space-xs); }
+h3 { font-size: 15px; margin: var(--cs-space-l) 0 var(--cs-space-xs); }
+.lead { color: var(--cs-muted); margin: 0 0 var(--cs-space-m); max-width: 75ch; }
+.headline { font-size: 26px; line-height: 1.25; font-weight: 600; margin: 0 0 var(--cs-space-s); }
+.verdict { padding: var(--cs-space-l) var(--cs-space-xl); margin-bottom: var(--cs-space-l); }
+.verdict.failed { --v: var(--cs-status-danger); }
+.verdict.passed { --v: var(--cs-status-success); }
+.verdict.open { --v: var(--cs-muted); }
+.card.verdict { color: var(--cs-ink); border-left: 6px solid var(--v); }
+.verdict p { margin: 0 0 var(--cs-space-xs); overflow-wrap: anywhere; }
+.verdict > ul:not(.tiles) { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
+.badge { display: inline-block; border: 2px solid var(--v); color: var(--v); border-radius: var(--cs-radius-pill); padding: 0 14px; margin-right: 6px; }
+.jump a { display: inline-block; padding: 4px 0; margin-right: var(--cs-space-m); }
+.tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--cs-space-m); margin: var(--cs-space-m) 0; padding: 0; list-style: none; }
+.card { background: var(--cs-paper); border: 1px solid var(--cs-line); border-radius: var(--cs-radius-m); }
+.tiles li { border-top: 2px solid var(--cs-line); padding-top: var(--cs-space-xs); min-width: 0; overflow-wrap: anywhere; }
+.tiles .some { border-color: var(--cs-status-warning); }
+.tiles b { display: block; font-size: 28px; line-height: 1.2; }
+.tiles small { display: block; }
+small { color: var(--cs-muted); }
+.card { overflow-x: auto; }
+.card:focus-visible { outline: 2px solid var(--cs-focus); outline-offset: 2px; }
+.notes { padding: var(--cs-space-m) var(--cs-space-l); margin-bottom: var(--cs-space-l); overflow-wrap: anywhere; }
+.notes ul { margin: 4px 0 0; padding-left: 20px; }
+.notes p { margin: 0; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: var(--cs-space-s) var(--cs-space-m); border-top: 1px solid var(--cs-line); overflow-wrap: anywhere; }
+thead th { border-top: 0; color: var(--cs-muted); font-weight: 500; }
+td small { display: block; }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.points td:first-child { width: 70px; }
+.tag { display: inline-block; border: 1px solid currentColor; border-radius: var(--cs-radius-pill); padding: 0 8px; font-size: 12px; white-space: nowrap; }
+.critical, .high, .failed { color: var(--cs-status-danger); }
+.medium, .partial { color: var(--cs-status-warning); }
+.low, .info { color: var(--cs-status-info); }
+.passed { color: var(--cs-status-success); }
+.other { color: var(--cs-muted); }
+.picture svg { display: block; width: 100%; height: auto; padding: var(--cs-space-m); }
+.picture text { font: 12px var(--cs-font-mono); fill: var(--cs-ink); }
+.picture .note, .picture .head { font-family: "Google Sans Flex", system-ui, sans-serif; font-size: 11px; fill: var(--cs-muted); }
+.picture .head { font-size: 13px; }
+.box { fill: var(--cs-paper); stroke: var(--cs-muted); }
+.box.changed { fill: var(--cs-paper-soft); stroke: var(--cs-ink); stroke-width: 2; }
+.box.service { fill: var(--cs-status-info-soft); stroke: var(--cs-status-info); }
+.box.partner { stroke-dasharray: 5 4; }
+.line { fill: none; stroke: var(--k); stroke-width: 1.5; }
+.point { fill: var(--k); }
+.cycle { --k: var(--cs-status-danger); stroke-width: 3; }
+.package { --k: var(--cs-status-warning); stroke-dasharray: 3 3; stroke-width: 2; }
+.crossing { --k: var(--cs-status-warning); stroke-width: 3; }
+.hint { --k: var(--cs-status-warning); stroke-dasharray: 8 4; }
+.service { --k: var(--cs-status-info); stroke-width: 2; }
+.new { --k: var(--cs-status-success); stroke-width: 2; }
+.gone { --k: var(--cs-status-success); stroke-dasharray: 2 4; }
+.same { --k: var(--cs-muted); stroke-width: 1; }
+.partner { --k: var(--cs-muted); stroke-dasharray: 5 4; }
+.point { stroke-dasharray: none; stroke-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--cs-space-xs) var(--cs-space-l); margin: var(--cs-space-s) 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--cs-muted); }
+.legend svg { width: 34px; height: 10px; vertical-align: middle; margin-right: 6px; }
+footer { color: var(--cs-muted); font-size: 13px; }
+@media (max-width: 820px) { .headline { font-size: 21px; } header > div, main, footer { padding: var(--cs-space-l); } }
+@media (max-width: 520px) {
+  header > div { gap: var(--cs-space-m); }
+  header svg { width: 44px; height: 44px; }
+  h1 { font-size: 17px; letter-spacing: -0.01em; }
+  header p { font-size: 13px; }
+  .verdict { padding: var(--cs-space-m) var(--cs-space-l); }
+  .tiles { grid-template-columns: 1fr 1fr; }
+  th, td { padding: var(--cs-space-s); }
+  .stack thead { display: none; }
+  .stack tr { display: block; border-top: 1px solid var(--cs-line); padding: var(--cs-space-s) 0; }
+  .stack tr:first-child { border-top: 0; }
+  .stack td { display: block; border: 0; padding: 2px var(--cs-space-m); }
+}
+@page { margin: 14mm; }
+@media print {
+  .cs-dark { display: none; }
+  header svg { background: none; padding: 0; }
+  header svg g { fill: var(--cs-brand-800); }
+  body { font-size: 11px; }
+  header > div, main, footer { max-width: none; padding: var(--cs-space-s) 0; }
+  .jump { display: none; }
+  tr, .verdict, .picture { break-inside: avoid; }
+  .card { overflow: visible; }
+  .picture svg { min-width: 0 !important; }
+}
+</style>
+</head>
+<body>
+{% macro severity(name) %}<span class="tag {{ name }}">{{ name }}</span>{% endmacro %}
+{% macro place(path, line=none) %}<code>{{ path }}{% if line %}:{{ line }}{% endif %}</code>{% endmacro %}
+{% macro more(items) %}{% if items | length > max_rows %}<p>{{ (items | length - max_rows) | number }} more in <code>--format json</code>.</p>{% endif %}{% endmacro %}
+{% macro outcome(name) %}<span class="tag {{ {"clean": "passed", "found": "medium", "partial": "partial"}.get(name, "other") }}">{{ name | words }}</span>{% endmacro %}
+<header><div>{{ logo }}<div>
+<h1>{{ change.name }}</h1>
+<p>CodeStrata check of a change{% if change.base %} since <code>{{ change.base[:12] }}</code>{% endif %}{% if change.target %} up to <code>{{ change.target[:12] }}</code>{% endif %}, engine {{ engine_version }}</p>
+</div><input type="checkbox" role="switch" class="cs-dark" aria-label="Dark theme" title="Dark theme" autocomplete="off"></div></header>
+<main>
+<section id="verdict">
+<div class="card verdict {{ "failed" if failures else "passed" if fail_on else "open" }}">
+<p class="headline"><span class="badge">{{ "Fail" if failures else "Pass" if fail_on else "No gate" }}</span> {{ risk.level | words }} risk, {{ risk.score }} of 100</p>
+{% if failures %}<p>With <code>--fail-on {{ fail_on }}</code>, the change does not pass:</p><ul>{% for failure in failures %}<li>{{ failure }}</li>{% endfor %}</ul>
+{% elif fail_on %}<p>There is no new finding of severity {{ fail_on }} or worse, and everything that should be checked was checked.{% if history and not history_is_complete %} Only the Git history is incomplete, so missing partners and hotspots may not be known.{% endif %}</p>
+{% else %}<p>Without <code>--fail-on</code>, nothing decides whether the change passes.</p>
+{% if gaps %}<p class="partial">{{ gaps | length }} check{{ "" if gaps | length == 1 else "s" }} could not see everything, so nothing found there does not mean that all is well. <a href="#checks">What is missing</a></p>{% endif %}{% endif %}
+<ul class="tiles">
+{% for item in reasons %}<li{% if item.count %} class="some"{% endif %}><b>{{ "?" if item.count is none else item.count | number }}</b>{{ item.label }}<small{% if item.is_partial %} class="partial"{% endif %}>{{ item.note }}</small></li>
+{% endfor %}</ul>
+<p class="jump">Jump to: <a href="#findings">Findings</a>{% if picture %} <a href="#diagram">Diagram</a>{% endif %} <a href="#links">Links between files</a> <a href="#around">What the change touches</a> <a href="#checks">Checks</a></p>
+</div>
+<p>{{ change.files | number }} changed file{{ "" if change.files == 1 else "s" }}, +{{ change.added | number }} and -{{ change.removed | number }} lines. Links between files: {{ graph_diff.edge_counts.added | number }} new, {{ graph_diff.edge_counts.removed | number }} gone.{% if fixed or broken %} <span class="passed">Solved: {% if fixed %}{{ fixed | number }} old finding{{ "" if fixed == 1 else "s" }}{% endif %}{% if fixed and broken %} and {% endif %}{% if broken %}{{ broken }} cycle{{ "" if broken == "1" else "s" }}{% endif %}.</span>{% endif %}</p>
+<h3>Where the risk comes from</h3>
+{% if risk.factors %}<div class="card points"><table><tbody>{% for factor in risk.factors %}<tr><td class="n">+{{ factor.points }}</td><td>{{ factor.text }}</td></tr>
+{% endfor %}</tbody></table></div>{% else %}<p>Nothing adds to it.</p>{% endif %}
+</section>
+
+<section id="findings"><h2>New findings</h2>
+{% if shown %}<p class="lead">{{ counted }}</p>{% endif %}
+{% if shown %}<div class="card"><table class="stack"><thead><tr><th>Severity</th><th>Where</th><th>What</th></tr></thead><tbody>
+{% for finding in shown %}<tr><td>{{ severity(finding.severity) }}</td><td>{{ place(finding.path, finding.line_start) }}</td><td>{{ finding.message }}{% if finding.evidence_masked %}<small><code>{{ finding.evidence_masked }}</code></small>{% endif %}<small>{% if finding.origin_tool != "codestrata" %}From {{ finding.origin_tool }}: {{ finding.rule_id }}{% else %}{{ titles.get(finding.rule_id, finding.rule_id) }}{% endif %}</small></td></tr>
+{% endfor %}</tbody></table></div>
+{% if more_findings %}<p>{{ more_findings | number }} more in <code>--format json</code>.</p>{% endif %}
+{% else %}<p>Nothing new was found in what was checked.</p>{% endif %}
+{% if settled.excepted %}<p>Not in this list: {{ settled.excepted | number }} with an approved exception on the base branch.</p>{% endif %}
+{% if settled.stale %}<p>Not in this list: {{ settled.stale | number }} from another version of the code.</p>{% endif %}
+</section>
+
+<section id="links"><h2>Links between files</h2>
+<p class="lead">What this change does to the links between production files. Cycles of before are not reported again.</p>
+{% if graph_diff.reasons %}<div class="card notes"><p class="partial"><b>Not complete.</b> A new link can be missing here, and what seems to be gone can still be there:</p><ul>{% for reason in graph_diff.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>{% endif %}
+{% if picture %}<div id="diagram" class="card picture" tabindex="0" role="region" aria-label="Picture of the links, which can be scrolled"><svg style="min-width: {{ picture.width * 9 // 10 }}px; max-width: {{ picture.width * 11 // 10 }}px" viewBox="0 0 {{ picture.width }} {{ picture.height }}" role="img" aria-label="The changed files, the files that use them and the files that they use. The lists below say the same in words.">
+<defs>{% for look, text in picture.legend if look != "partner" %}<marker id="to-{{ look }}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="point {{ look }}" d="M0 0L8 4L0 8z"/></marker>{% endfor %}</defs>
+{% for x, text in picture.heads %}<text class="head" x="{{ x }}" y="16">{{ text }}</text>
+{% endfor %}
+{% for line in picture.lines %}<path class="line {{ line.look }}" d="{{ line.path }}"{% if line.look != "partner" %} marker-end="url(#to-{{ line.look }})"{% endif %}><title>{{ line.title }}</title></path>
+{% endfor %}
+{% for box in picture.boxes %}<g><title>{{ box.label if box.look == "service" else box.key }}</title><rect class="box {{ box.look }}" x="{{ box.x }}" y="{{ box.y }}" width="250" height="40" rx="8"/><text x="{{ box.x + 10 }}" y="{{ box.y + 17 }}">{{ box.label }}</text><text class="note" x="{{ box.x + 10 }}" y="{{ box.y + 32 }}">{{ box.note }}</text></g>
+{% endfor %}
+</svg></div>
+<ul class="legend">{% for look, text in picture.legend %}<li><svg viewBox="0 0 34 10" aria-hidden="true"><path class="line {{ look }}" d="M1 5H33"/></svg>{{ text }}</li>{% endfor %}</ul>
+{% if picture.left_out %}<p>{{ picture.left_out | number }} more files and links are not in the picture.</p>{% endif %}
+{% endif %}
+{% for title, texts in links.items() %}<h3>{{ title }}</h3><ul>{% for text in texts[:max_rows] %}<li><code>{{ text }}</code></li>{% endfor %}</ul>{{ more(texts) }}
+{% else %}<p>There is no new cycle, no new link between layers and no new data store or AI service{{ " in what was checked" if graph_diff.reasons }}.</p>
+{% endfor %}
+</section>
+
+<section id="around"><h2>What the change touches</h2>
+<h3>Code Health, 1 to 10</h3>
+{% if health %}<div class="card"><table><thead><tr><th>File</th><th class="n">Before</th><th class="n">After</th></tr></thead><tbody>
+{% for item in health[:max_rows] %}<tr><td>{{ place(item.path) }}</td><td class="n">{{ "new" if item.before is none else item.before }}</td><td class="n">{{ item.after }}</td></tr>
+{% endfor %}</tbody></table></div>{{ more(health) }}{% else %}<p>No score changed, or none is known.</p>{% endif %}
+<h3>Hotspots</h3>
+{% if hotspots %}<ul>{% for item in hotspots[:max_rows] %}<li>{{ place(item.path) }}, number {{ item.place }} of the complicated files that change often</li>{% endfor %}</ul>{% else %}<p>{{ "The change touches none that is known." if history else "They are not known, because there is no Git history." }}</p>{% endif %}
+<h3>Reach</h3>
+{% if reach is none %}<p>It is not known, because a diff file does not have the whole files.</p>
+{% elif reach.files or reach.tests %}<p>{{ reach.files | number }}{{ " or more" if reach.is_cut }} other file{{ "" if reach.files == 1 else "s" }} and {{ reach.tests | length | number }} test file{{ "" if reach.tests | length == 1 else "s" }} depend on the functions and classes that changed.</p>
+{% for title, paths in [("Directly", reach.direct), ("Tests", reach.tests)] if paths %}<p>{{ title }}: {% for path in paths[:max_rows] %}{{ place(path) }}{{ ", " if not loop.last }}{% endfor %}{% if paths | length > max_rows %} and {{ (paths | length - max_rows) | number }} more{% endif %}</p>
+{% endfor %}
+{% else %}<p>No other file is known to use the functions and classes that changed.</p>{% endif %}
+<h3>Files that usually change together, and are missing</h3>
+{% if partners %}<div class="card"><table><thead><tr><th>Missing</th><th>Usually changes with</th><th>How often</th></tr></thead><tbody>
+{% for item in partners[:max_rows] %}<tr><td>{{ place(item.partner) }}</td><td>{{ place(item.path) }}</td><td>{{ item.shared_commits | number }} commits, {{ (item.ratio * 100) | round | int }}%</td></tr>
+{% endfor %}</tbody></table></div>{{ more(partners) }}{% else %}<p>{{ "None are known." if history else "They are not known, because there is no Git history." }}</p>{% endif %}
+</section>
+
+<section id="checks"><h2>What was checked</h2>
+<p class="lead">A check without findings says something only when it saw everything.</p>
+<div class="card"><table class="stack"><thead><tr><th>Check</th><th>Outcome</th></tr></thead><tbody>
+{% for check in checks %}<tr><td>{{ check.title }}</td><td>{{ outcome(check.outcome) }}{% if check.reason %}<small>{{ check.reason }}</small>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>
+<h3>Limits of this result</h3>
+<ul>{% for limit in limits %}<li>{{ limit }}</li>
+{% endfor %}<li>How the app behaves when it runs. This is a check of files</li></ul>
+<div class="card notes"><p><b>The change cannot switch a check off.</b> No text in it, its description or a comment has an effect. Only an approved entry in <code>.codestrata/exceptions.yaml</code> on the base branch does, and <code>codestrata.toml</code> counts as it was before the change.</p></div>
+</section>
+</main>
+<footer><p><b>Engineering decisions grounded in code.</b> Made without a network and without AI. The page has no script and loads nothing. It is evidence for a review and not a statement about compliance.</p>
+<p>CodeStrata Engine is free under AGPL-3.0-or-later, or with a commercial license (ask@codestrata.ai). Checking your repository does not make your code AGPL, and the Report Output Exception of the license covers this report.</p></footer>
+</body>
+</html>

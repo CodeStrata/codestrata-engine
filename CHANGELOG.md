@@ -8,6 +8,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
+The report starts with what matters to an owner, and a score needs enough code behind it. `pr-check` also shows what a change
+does to the links between files, and writes one page to read and share. The commands are the same as in 0.4.1. `pr-check`
+has the new format `html` and the new options `--output` and `--report-url`.
+
+### Upgrade from 0.4
+
+* A program that reads `code_health` has to accept `null`, and can read the reason from `health_status`. The field could
+  be `null` before, but now this is more common.
+* `--fail-on info` can fail where it passed before, on an entry about tests, samples or copied code.
+* `pr-check --fail-on medium` can fail where it passed before, on a new cycle or a link against the layers, and
+  `--fail-on info` on a new data store or AI service.
+
+### Added
+
+* `pr-check` compares the links between files before and after the change (EN-39). It reports new cycles with their path, new
+  links against the configured layers, and data stores and AI services that a file did not connect to before. They are
+  findings in every format, and `graph_diff` in the JSON.
+* The comment of `pr-check` for GitHub names the files that usually change together with a changed one and are missing.
+* `pr-check --format html` writes the result as one page that works offline, without a script, with a picture of the links
+  around the change (EN-40). `--output FILE` names the file. `graph_diff.nearby` in the JSON has the data of the picture.
+* `pr-check --format github --report-url URL` puts a link to that page into the comment, and the comment also counts the
+  import cycles that a change took apart (EN-23).
+* `examples/github-actions/pr-check.yml` is a workflow to copy: it checks every pull request, updates one comment and keeps
+  the page.
+* `pr-check` has less noise: `print` in a Python program for the command line is no debug leftover, a small drop of Code Health
+  in a file that stays at 8.0 or more is low, and so is a cycle through an `__init__.py` that Python can load in any order.
+  The comment and the page count notes of severity `info` apart.
+* The Report Output Exception of the license also names `pr-report.html`, so this page can be shared like the other reports.
+
+### Changed
+
+* A private key is called a private key on the first page, and not a password. A credential that is only in tests, samples or
+  the like says so in its title, comes last, and is no alarm at the top of the page (EN-36). An entry of `first_page` has
+  the new field `place`, and `first_page_facts` the new count `secrets_outside_production`.
+* The report says that it has no date, so that equal code gives an equal file (EN-37).
+* No Code Health score when less than half of the production code was read (EN-35). The reports, the map and the command
+  line say how much was read and name the languages, and `code_health` is `null`. Until now, a repository with 98% Go
+  code got the score of its other 2%.
+* `--json-summary` and `assessment.json` have two more fields, `prod_coverage_pct` and `health_status`.
+* A folder name no longer hides a problem (EN-38). Security rules also run in tests, samples, copied and generated code,
+  where each rule gives one entry for each folder. Below `src/main/`, a package called `samples` or `test` is production code.
+  Settings in folders such as `messages` or `locales` are read. `assessment.json` has the new fields
+  `coverage.set_aside` and `set_aside_findings`.
+* The report starts with at most five things to do, and safety comes first (EN-36). Findings about style, size and
+  nesting are no longer among them, and stay in the list of all tasks. Severe findings that only a pattern gave are one question, and the page does not
+  say that all is well while it is open. `assessment.json` has the new fields `first_page` and `first_page_facts`.
+* `report.html` starts with one sentence, the first things to do and what the scan could not see (EN-37). The numbers follow
+  below. `assessment.json` has the new field `headline`.
+* Fewer false alarms about credentials: translations of the word password, rules for forms such as
+  `required|string|max:500` and version numbers are no credentials. `skipVerifySsl: false` is no finding, and PHP `assert` is one only
+  when it runs a text.
+* The message about an access token names its service.
+* A task of `next` shows the worst of its findings, and code in sample folders ranks last. `--fail-on info` can now fail
+  on an entry about tests or copied code.
+* The limits say that AI services which the code calls are not listed in this report.
+* Fifteen more languages have a name, such as Perl, Elixir and Lua. They have no rules, and count as code that was not read.
+
 ## [0.4.1] - 2026-12-29
 
 The commands, their options and the files are the same as in 0.4.0.

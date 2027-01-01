@@ -138,10 +138,12 @@ def test_limits_are_in_every_report(tmp_path: Path) -> None:
     found = document(tmp_path)
     assert found["limits"] == [
         "Paths that could not be read: 1",
+        "We could read 0% of your code (go: 50%, python: 50%)",
         "Code files that could not be parsed completely: 1",
-        "Files of others and generated files, which no rule checks: 1",
+        "Files of others and generated files, which only security rules check: 1",
         "Languages without rules for code and without a health score: go (1)",
         "There is no Git history, so hotspots are unknown",
+        "AI services that the code calls are not listed here. The CodeStrata NIST scan does that",
     ]
     assert "checked" not in {rule["outcome"] for rule in found["rules"]}
     (invocation,) = build_sarif(found)["runs"][0]["invocations"]
@@ -149,6 +151,25 @@ def test_limits_are_in_every_report(tmp_path: Path) -> None:
     assert texts == found["limits"]
     page = render_report(found)
     assert all(limit in page for limit in found["limits"])
+
+
+def test_code_that_was_set_aside_by_its_folder_is_named(tmp_path: Path) -> None:
+    write(tmp_path, {f"tests/shop/{n}.py": "import os\nos.system('ls ' + x)\n" for n in range(11)})
+    found = document(tmp_path)
+    assert found["coverage"]["set_aside"] == [
+        {"folder": "tests/", "reason": "test code", "files": 11}
+    ]
+    (limit,) = [text for text in found["limits"] if "because of their name" in text]
+    assert "11 code files" in limit and "tests/ (test code, 11)" in limit
+    page = render_report(found)
+    assert "No production code in a supported language was found" not in page
+    assert "Is that right for <code>tests/</code>" in page
+    (finding,) = [f for f in found["findings"] if f["rule_id"] == "security.command-injection"]
+    assert finding["id"] in found["set_aside_findings"]
+    assert "11 such places in test code below tests/" in finding["message"]
+    # With a few files, it is a small project that has only tests.
+    write(tmp_path / "b", {"tests/a.py": "x = 1\n"})
+    assert "No production code in a supported" in render_report(document(tmp_path / "b"))
 
 
 def test_only_the_entry_that_counts_is_named_as_the_approval(tmp_path: Path) -> None:
@@ -250,7 +271,7 @@ def test_nothing_else_is_a_suppression(tmp_path: Path, values: dict[str, str]) -
     result = result_of(build_sarif(found), entry["finding_id"])
     assert "suppressions" not in result
     assert (result["kind"], result["level"]) == ("fail", "error")
-    assert "Limits of this result" in render_report(found)
+    assert "We could not see" in render_report(found)
 
 
 def test_a_stale_result_is_a_question_and_no_finding(tmp_path: Path) -> None:

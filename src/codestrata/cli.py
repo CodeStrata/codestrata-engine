@@ -42,14 +42,16 @@ from codestrata.diff.changes import (
     read_staged,
 )
 from codestrata.diff.check import check_change
+from codestrata.diff.graph import graph_lines
 from codestrata.diff.parser import MAX_BYTES, DiffError
 from codestrata.doctor import Status, examine
 from codestrata.ingest.git import GitError, tracked
 from codestrata.ingest.sarif import SarifError
 from codestrata.ingest.traverse import decode, read_file
 from codestrata.reporting import write_file
-from codestrata.reporting.github import render_annotations, render_comment, render_line
-from codestrata.reporting.html import render_report
+from codestrata.reporting.change_page import render_change
+from codestrata.reporting.github import is_address, render_annotations, render_comment, render_line
+from codestrata.reporting.html import KINDS, render_report
 from codestrata.reporting.sarif import build_change_sarif, build_sarif
 from codestrata.reporting.topology import redraw, write_topology
 from codestrata.rules.exceptions import (
@@ -116,6 +118,7 @@ class Format(StrEnum):
     JSON = "json"
     GITHUB = "github"
     SARIF = "sarif"
+    HTML = "html"
 
 
 # --- Commands
@@ -306,6 +309,8 @@ def assess_command(
                 "duration_ms": round((time.monotonic() - started) * 1000),
                 "findings": summary["findings"],
                 "code_health": summary["code_health"],
+                "prod_coverage_pct": summary["prod_coverage_pct"],
+                "health_status": summary["health_status"],
             }
             | {name: _clean(os.path.abspath(file)) for name, file in files.items()},
             indent=None,
@@ -382,7 +387,7 @@ def health_command(
         return
     production = document["health"]["prod"]
     bands = production["files"]
-    _say(f"Code Health: {_or_unknown(production['average'])} of 10")
+    _show_health(production["average"], document)
     _say(f"Files: {bands['red']} red, {bands['yellow']} yellow, {bands['green']} green")
     _table(
         "Lowest scores",
@@ -464,6 +469,17 @@ def pr_check_command(
         Path | None,
         typer.Option(help="With --format github: a file for the comment, empty when all is well."),
     ] = None,
+    report_url: Annotated[
+        str | None,
+        typer.Option(
+            help="With --format github: the https address of the HTML report, for a link in the "
+            "comment."
+        ),
+    ] = None,
+    output: Annotated[
+        Path | None,
+        typer.Option(help="With --format html: the file to write, instead of the output."),
+    ] = None,
     fail_on: Annotated[
         Severity | None,
         typer.Option(
@@ -483,6 +499,16 @@ def pr_check_command(
         raise UsageError("give one change: a pull request, a range, a file or --staged")
     if comment and output_format is not Format.GITHUB:
         raise UsageError("--comment needs --format github")
+    if report_url is not None:
+        if output_format is not Format.GITHUB:
+            raise UsageError("--report-url needs --format github")
+        if not is_address(report_url):
+            # Without the address, which can have a key in it or a command for the runner.
+            raise UsageError(
+                "--report-url takes only a plain https address, such as https://example.com/pr/1"
+            )
+    if output and output_format is not Format.HTML:
+        raise UsageError("--output needs --format html")
     _check_settings(config, no_config)
     root = _root(str(path))
     change = _change(root, names[0] if names else None, staged, base)
@@ -499,15 +525,24 @@ def pr_check_command(
             config_path=config,
             ignore_config=no_config,
         )
+    failures = list(_change_failures(document, fail_on))
     if output_format is Format.JSON:
         _json(document)
     elif output_format is Format.SARIF:
         _json(build_change_sarif(document))
     elif output_format is Format.GITHUB:
-        _show_for_github(document, comment)
+        _show_for_github(document, comment, report_url)
+    elif output_format is Format.HTML:
+        page = render_change(document, fail_on, failures).encode()
+        if output:
+            write_file(output, page)
+            _say(f"{render_line(document)}\nReport: {output}")
+        else:
+            # Bytes, so that no system changes the line ends or the characters.
+            typer.echo(page, nl=False)
     else:
         _show_change(document)
-    if failures := list(_change_failures(document, fail_on)):
+    if failures:
         for failure in failures:
             _say(f"Failed: {failure}", error=True)
         raise typer.Exit(1)
@@ -591,6 +626,7 @@ def _show_change(document: Mapping[str, Any]) -> None:
             f"Depends on this change: {reach['files']} files and {len(reach['tests'])} test files",
             [("-", name) for name in [*reach["direct"][:5], *reach["tests"][:5]]],
         )
+    _show_graph(document["graph_diff"])
     checks = document["checks"]
     clean = [check["title"] for check in checks if check["outcome"] == "clean"]
     if clean:
@@ -602,17 +638,32 @@ def _show_change(document: Mapping[str, Any]) -> None:
     _show_limits(document)
 
 
+def _show_graph(graph: Mapping[str, Any]) -> None:
+    """Links between files. What is new is also a finding, with its line."""
+
+    count = graph["edge_counts"]
+    if not (count["added"] or count["removed"] or graph["reasons"]):
+        return
+    partial = ", not complete" if graph["status"] == "partial" else ""
+    _table(
+        f"Links between files: {count['added']} new, {count['removed']} gone{partial}",
+        [(title, text) for title, texts in graph_lines(graph).items() for text in texts],
+    )
+
+
 def _or_new(value: object) -> object:
     return "new" if value is None else value
 
 
-def _show_for_github(document: Mapping[str, Any], comment: Path | None) -> None:
+def _show_for_github(
+    document: Mapping[str, Any], comment: Path | None, report_url: str | None
+) -> None:
     for line in render_annotations(document):
         _say(line, is_command=True)
     _say(render_line(document))
     for limit in document["limits"]:
         _say(f"- {limit}")
-    text = render_comment(document)
+    text = render_comment(document, report_url)
     if comment:
         write_file(comment, text.encode("utf-8", "replace"))
     elif text:
@@ -899,8 +950,12 @@ def _json(data: Mapping[str, Any], *, indent: int | None = 1) -> None:
     typer.echo(json.dumps(data, indent=indent).replace("##[", "#\\u0023["))
 
 
-def _or_unknown(value: object) -> object:
-    return "unknown" if value is None else value
+def _show_health(score: float | None, document: Mapping[str, Any]) -> None:
+    text = document["coverage"]["production"]["text"]
+    if score is None:
+        _say(f"Code Health: not shown. {text}" if text else "Code Health: unknown")
+    else:
+        _say(f"Code Health: {score} of 10" + (f". {text}" if text else ""))
 
 
 def _place(path: str, line: int | None) -> str:
@@ -937,8 +992,14 @@ def _show_summary(document: Mapping[str, Any]) -> None:
     summary = document["engine"]["summary"]
     counts = ", ".join(f"{count} {name}" for name, count in summary["by_severity"].items() if count)
     _say(f"{document['repository']['name']}: {document['coverage']['files']} files")
-    _say(f"Code Health: {_or_unknown(summary['code_health'])} of 10")
+    _show_health(summary["code_health"], document)
     _say(f"Open findings: {summary['findings']}" + (f" ({counts})" if counts else ""))
+    for item in document["first_page"]:
+        target = item["targets"][0]
+        more = f" and {item['places'] - 1} more" if item["places"] > 1 else ""
+        _say(f"\n{KINDS[item['kind']]}: {item['title']}")
+        _say(f"     {_place(target['path'], target['line_start'])}{more}")
+        _say(f"     {item['why']['consequence']}")
     if document["next"]:
         _say("\nFix first")
         _show_tasks(document["next"][:5])

@@ -59,7 +59,7 @@ To try it on a sample, clone this repository and run `codestrata assess test-fix
 | `codestrata topology` | Writes only the map |
 | `codestrata health` | Shows Code Health, the hotspots and dead code |
 | `codestrata next` | Shows what to fix first |
-| `codestrata pr-check` | Checks what is staged, a branch, a pull request or a diff file |
+| `codestrata pr-check` | Checks what is staged, a branch, a pull request or a diff file. `--format html` writes `pr-report.html`, a page to read and share |
 | `codestrata exception` | Proposes, approves or checks exceptions. The approval asks a person at a terminal, and every exception expires |
 | `codestrata mcp` | Answers coding agents over MCP. It needs `pip install 'codestrata[mcp]'` |
 | `codestrata init`, `doctor`, `version` | Write the optional settings, check the setup, show the versions |
@@ -81,7 +81,7 @@ To try it on a sample, clone this repository and run `codestrata assess test-fix
 | ----- | ----- |
 | Install, first assessment, how to read the report and the map | [docs.codestrata.ai](https://docs.codestrata.ai) |
 | Command line contract | [docs/cli.md](https://github.com/CodeStrata/codestrata-engine/blob/main/docs/cli.md) |
-| Check a change, also in GitHub Actions | [docs/pr-check.md](https://github.com/CodeStrata/codestrata-engine/blob/main/docs/pr-check.md) |
+| Check a change, also in GitHub Actions with a [workflow to copy](https://github.com/CodeStrata/codestrata-engine/blob/main/examples/github-actions/pr-check.yml) | [docs/pr-check.md](https://github.com/CodeStrata/codestrata-engine/blob/main/docs/pr-check.md) |
 | Coding agents (MCP) | [docs/mcp-for-agents.md](https://github.com/CodeStrata/codestrata-engine/blob/main/docs/mcp-for-agents.md) |
 | What changed, and how to upgrade from 0.3 | [CHANGELOG.md](https://github.com/CodeStrata/codestrata-engine/blob/main/CHANGELOG.md) |
 | Privacy | [PRIVACY.md](https://github.com/CodeStrata/codestrata-engine/blob/main/PRIVACY.md) |
@@ -121,12 +121,12 @@ CodeStrata Engine is available under **either** of two licenses:
 | You want to | Under the AGPL |
 | ----------- | -------------- |
 | Run the engine on any code, private and commercial code included, on your computer or in CI | Yes. Your code keeps its license, and you owe nothing |
-| Use, share or host the reports that it writes: `report.html`, `TOPOLOGY.html`, `assessment.json`, `assessment.sarif` and `topology.json` | Yes, without publishing any source. Keep the notices of D3 and the fonts inside them |
+| Use, share or host the reports that it writes: `report.html`, `TOPOLOGY.html`, `assessment.json`, `assessment.sarif`, `topology.json` and `pr-report.html` of `pr-check --format html` | Yes, without publishing any source. Keep the notices of D3 and the fonts inside them |
 | Change the engine for your own use inside your company | Yes. Nothing has to be published, and you can share the reports that it writes |
 | Distribute the engine, changed or not, or let others use a changed engine over a network | Yes, if they can get the complete source under the AGPL |
 | Ship the engine in a closed-source product, or offer a changed one as a service without its source | No. This needs the commercial license |
 
-**Report Output Exception.** An additional permission under section 7 of the AGPL covers those five files, with
+**Report Output Exception.** An additional permission under section 7 of the AGPL covers those six files, with
 the page code of CodeStrata inside them. It does not cover the engine or the source of its map viewer: who changes
 or hosts those follows the AGPL. Reports of an engine that you changed yourself are covered too, for example of one that
 you only use inside your company. The exact terms are at the end of [LICENSE](https://github.com/CodeStrata/codestrata-engine/blob/main/LICENSE).

@@ -1,4 +1,5 @@
-"""`report.html`: one file that works offline, without scripts, and on paper.
+"""Pages in one file that work offline, without scripts, and on paper: `report.html` here, and that
+of a change in `change_page.py`.
 
 Every value comes from an untrusted repository. Jinja escapes all of them, and the policy of the
 page allows no script, no request and no form.
@@ -25,6 +26,7 @@ _MAX_PLACES = 25
 _MAX_TASKS = 15
 _MAX_ROWS = 10
 _MAX_GROUPS = 200
+KINDS = {"fix": "Fix this", "decide": "Decide this", "verify": "Check this"}
 _ANALYSES = (DEAD_CODE, HEALTH)
 _TOOLS = {
     OriginTool.CODEQL: "CodeQL",
@@ -36,6 +38,22 @@ _TOOLS = {
 
 
 def render_report(document: Mapping[str, Any]) -> str:
+    groups = _groups(document)
+    return render_page(
+        "report.html.j2",
+        **document,
+        groups=groups[:_MAX_GROUPS],
+        more_groups=len(groups[_MAX_GROUPS:]),
+        max_places=_MAX_PLACES,
+        kinds=KINDS,
+        max_tasks=_MAX_TASKS,
+        max_rows=_MAX_ROWS,
+    )
+
+
+def render_page(template: str, **values: Any) -> str:
+    """Fill a page of this package. Only our own assets get into it without being escaped."""
+
     assets = files("codestrata.reporting") / "assets"
 
     def text(name: str) -> Markup:
@@ -52,15 +70,8 @@ def render_report(document: Mapping[str, Any]) -> str:
         lstrip_blocks=True,
     )
     environment.filters |= {"date": _date, "number": _number, "words": _words}
-    template = environment.from_string(str(text("report.html.j2")))
-    groups = _groups(document)
-    page = template.render(
-        **document,
-        groups=groups[:_MAX_GROUPS],
-        more_groups=len(groups[_MAX_GROUPS:]),
-        max_places=_MAX_PLACES,
-        max_tasks=_MAX_TASKS,
-        max_rows=_MAX_ROWS,
+    page = environment.from_string(str(text(template))).render(
+        **values,
         severities=[severity.value for severity in Severity],
         tokens=text("tokens.css"),
         logo=text("icon-strata.svg"),
@@ -93,6 +104,7 @@ def _groups(document: Mapping[str, Any]) -> list[dict[str, Any]]:
             "tool": _TOOLS.get(OriginTool(tool)),
             "title": rules[tool, name]["title"] if (tool, name) in rules else _title(tool, name),
             "help": rules[tool, name]["help"] if (tool, name) in rules else "",
+            "label": rules[tool, name]["label"] if (tool, name) in rules else "",
             "severity": found[0]["severity"],
             "controls": found[0]["control_tags"],
             "findings": found,

@@ -72,6 +72,59 @@ def test_staged(run: Run, repo: Repo) -> None:
     assert run("pr-check", "--staged", "--fail-on", "critical")[0] in {0, 1}
 
 
+def test_a_new_cycle_in_every_format(run: Run, repo: Repo) -> None:
+    repo.commit({"tax.py": "import shop\n\n\ndef tax():\n    return shop.total([1])\n"})
+    repo.stage({"shop.py": f"import openai\nimport tax\n\n\n{GOOD}"})
+    code, out, _ = run("pr-check", "--staged", "--fail-on", "medium")
+    assert code == 1
+    assert "Links between files: 2 new, 0 gone\n  New cycle  shop.py -> tax.py -> shop.py" in out
+    assert "New AI service  OpenAI in shop.py:1, by the use of openai" in out
+    assert run("pr-check", "--staged", "--fail-on", "high")[0] == 0
+    code, out, _ = run("pr-check", "--staged", "--format", "json")
+    graph = json.loads(out)["graph_diff"]
+    assert graph["new_cycles"][0]["files"] == ["shop.py", "tax.py", "shop.py"]
+    code, out, _ = run("pr-check", "--staged", "--format", "sarif")
+    found = {result["ruleId"] for result in json.loads(out)["runs"][0]["results"]}
+    assert {"change/new-cycle", "change/new-service"} <= found
+    code, out, _ = run("pr-check", "--staged", "--format", "github")
+    assert "::warning file=shop.py,line=2,endLine=2,title=CodeStrata change/new-cycle" in out
+    assert "::notice file=shop.py,line=1,endLine=1,title=CodeStrata change/new-service" in out
+    assert "<summary>Links between files: 1 × new cycle, 1 × new AI service</summary>" in out
+
+
+def test_the_page(run: Run, repo: Repo, tmp_path: Path) -> None:
+    repo.stage({"shop.py": BAD})
+    code, out, err = run("pr-check", "--staged", "--format", "html")
+    assert (code, err) == (0, "")
+    assert out.startswith("<!DOCTYPE html>") and out.endswith("</html>\n")
+    assert ">No gate<" in out
+    file = tmp_path / "out.html"
+    arguments = ("pr-check", "--staged", "--format", "html", "--output", file)
+    code, out, err = run(*arguments, "--fail-on", "high")
+    assert code == 1
+    assert out.startswith("CodeStrata: ") and "<" not in out and f"Report: {file}" in out
+    assert err.startswith("Failed: the change has new findings")
+    text = file.read_text(encoding="utf-8")
+    assert ">Fail<" in text and INJECTION not in text
+    # A link is replaced and never followed.
+    kept = tmp_path / "kept"
+    kept.write_text("mine")
+    file.unlink()
+    file.symlink_to(kept)
+    run(*arguments)
+    assert kept.read_text() == "mine" and not file.is_symlink()
+    code, _, err = run("pr-check", "--staged", "--output", file)
+    assert (code, "--output needs --format html" in err) == (2, True)
+
+
+def test_a_file_that_was_not_read_fails_the_check(run: Run, repo: Repo) -> None:
+    (repo.root / "shop.py").write_bytes(b"import tax\n\x00\xff\n")
+    repo.stage({})
+    code, out, err = run("pr-check", "--staged", "--fail-on", "critical")
+    assert code == 1
+    assert "not every changed file could be read" in out + err
+
+
 def test_a_good_change(run: Run, repo: Repo) -> None:
     repo.stage({"shop.py": GOOD.replace("sum(prices)", "sum(sorted(prices))")})
     code, out, _ = run("pr-check", "--staged", "--fail-on", "low")
@@ -137,6 +190,9 @@ def test_a_diff_file(run: Run, repo: Repo, tmp_path: Path, monkeypatch: pytest.M
         (["broken.diff"], "broken.diff"),
         (["--staged", "none.sarif"], "there is no file none.sarif"),
         (["--staged", "--comment", "x.md"], "--comment needs --format github"),
+        (["--staged", "--report-url", "https://x.dev/"], "--report-url needs --format github"),
+        (["--staged", "--format", "github", "--report-url", "http://x.dev/"], "a plain https"),
+        (["--staged", "--format", "github", "--report-url", ""], "a plain https"),
         (["--staged", "--description", "none.txt"], "none.txt"),
         (["--staged", "--path", "none"], "none is not a folder"),
     ],
@@ -160,13 +216,16 @@ def test_github(run: Run, repo: Repo, tmp_path: Path, monkeypatch: pytest.Monkey
     assert MARKER in out
     comment, summary = tmp_path / "comment.md", tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    code, out, _ = run("pr-check", "--staged", "--format", "github", "--comment", comment)
+    url = "https://example.com/pr/1"
+    given = ("--staged", "--format", "github", "--comment", comment, "--report-url", url)
+    code, out, _ = run("pr-check", *given)
     assert MARKER not in out
+    assert f"[**Visual PR report**](<{url}>)" in comment.read_text()
     assert comment.read_text().startswith(MARKER)
     assert summary.read_text() == comment.read_text()
     # A comment of before must not stay when all is well again.
     repo.stage({"shop.py": GOOD})
-    run("pr-check", "--staged", "--format", "github", "--comment", comment)
+    run("pr-check", *given)
     assert comment.read_text() == ""
 
 
@@ -283,7 +342,7 @@ def test_a_text_of_the_change_is_no_command_of_the_runner(run: Run, repo: Repo) 
     repo.stage(
         {"package.json": json.dumps(names, indent=1), "codestrata.toml": '"##[error]x" = 1\n'}
     )
-    for name in ("text", "github"):
+    for name in ("text", "github", "html"):
         _, out, err = run("pr-check", "--staged", "--format", name)
         lines = [line.strip() for line in (out + err).split("\n")]
         assert not [line for line in lines if line.startswith("::stop") or "##[" in line]

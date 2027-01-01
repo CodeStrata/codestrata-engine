@@ -86,6 +86,8 @@ _COMMAND_LINE = re.compile(
     r"(?i)(?:^|/)(?:bin|cli|cmd|commands?|console|scripts?|tools?|benchmarks?|examples?)(?:/|$)"
     r"|(?:^|/)(?:[\w-]*(?:cli|command|script)|__main__|main|program|manage|setup|build)\.[a-z]+$"
 )
+_MAIN = re.compile(rb"__name__\s*==\s*([\"'])__main__\1|([\"'])__main__\2\s*==\s*__name__")
+_COMMAND_MODULES = re.compile(rb"(?:argparse|click|typer)(?![\w])")
 _CATCHES = {
     "csharp": "(catch_clause body: (block) @body) @catch",
     "java": "(catch_clause body: (block) @body) @catch",
@@ -374,16 +376,19 @@ def _in_code(code: _Code, comparison: Comparison) -> Iterator[Finding]:
             yield _at_line("swallowed-error", Severity.MEDIUM, path, number, text, message)
     limit = comparison.config.ingest.max_file_bytes
     old = read_file(comparison.before.root / comparison.base_path(code.file), limit) or b""
-    for number, name in _leftovers(code):
+    is_command = code.role is not Role.PROD or bool(_COMMAND_LINE.search(path))
+    leftovers = [site for site in _leftovers(code) if site[0] in code.added]
+    if not is_command and code.language == "python" and any(n not in _STOPS for _, n in leftovers):
+        is_command = _is_command(code)
+    writes = {
+        name
+        for name in {name for _, name in leftovers} - _STOPS
+        if re.search(rb"\b%s\s*\(" % re.escape(name).encode(), old)
+    }
+    for number, name in leftovers:
         is_stop = name in _STOPS
-        if number not in code.added:
-            continue
         # A file that already writes output, or a command, means to do so.
-        if not is_stop and (
-            code.role is not Role.PROD
-            or _COMMAND_LINE.search(path)
-            or re.search(rb"\b%s\s*\(" % re.escape(name).encode(), old)
-        ):
+        if not is_stop and (is_command or name in writes):
             continue
         yield _at_line(
             "debug-leftover",
@@ -394,6 +399,29 @@ def _in_code(code: _Code, comparison: Comparison) -> Iterator[Finding]:
             f"{name} looks like a leftover from debugging.",
             confidence=Confidence.HIGH if is_stop else Confidence.MEDIUM,
         )
+
+
+def _is_command(code: _Code) -> bool:
+    """Whether a Python file is a program for the command line, so that its output is meant. The
+    syntax says it, and no comment or text."""
+
+    try:
+        tree = parse_source(code.grammar, code.content, time.monotonic() + code.seconds)
+    except (TimeoutError, RecursionError, ValueError):
+        return False
+    for node in tree.root_node.children:
+        if node.type == "if_statement" and (condition := node.child_by_field_name("condition")):
+            if _MAIN.fullmatch((condition.text or b"").strip(b"() ")):
+                return True
+        elif node.type == "import_statement":
+            modules = [child.text or b"" for child in node.children_by_field_name("name")]
+            if any(_COMMAND_MODULES.match(module) for module in modules):
+                return True
+        elif node.type == "import_from_statement":
+            module = node.child_by_field_name("module_name")
+            if module and _COMMAND_MODULES.match(module.text or b""):
+                return True
+    return False
 
 
 def _swallowed(code: _Code) -> Iterator[int]:

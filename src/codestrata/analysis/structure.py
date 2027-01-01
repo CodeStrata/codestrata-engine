@@ -100,8 +100,8 @@ def read_structure(
         *_cycles(links),
         *_fan_out(links),
         *_concentration(index),
-        *_boundaries(links),
-        *_layers(links, layers),
+        *find_boundaries(links),
+        *find_layer_breaks(links, layers),
         *_frameworks(index),
         *_hotspots(index),
         *_unconfirmed_tests(index, looked),
@@ -138,6 +138,12 @@ def _named(names: Sequence[str]) -> str:
 
 
 def _cycles(links: Mapping[str, set[str]]) -> Iterator[Signal]:
+    for members in find_circles(links):
+        values = {"count": str(len(members)), "files": _named(members)}
+        yield Signal("import-cycle", members[0], None, "\n".join(members), values)
+
+
+def find_circles(links: Mapping[str, set[str]]) -> Iterator[list[str]]:
     """Files that import each other, directly or through others (Tarjan's algorithm)."""
 
     order: dict[str, int] = {}
@@ -172,9 +178,7 @@ def _cycles(links: Mapping[str, set[str]]) -> Iterator[Signal]:
                         members.append(stack.pop())
                     on_stack.difference_update(members)
                     if len(members) > 1:
-                        members.sort()
-                        values = {"count": str(len(members)), "files": _named(members)}
-                        yield Signal("import-cycle", members[0], None, "\n".join(members), values)
+                        yield sorted(members)
 
 
 def _fan_out(links: Mapping[str, set[str]]) -> Iterator[Signal]:
@@ -194,7 +198,7 @@ def _concentration(index: Index) -> Iterator[Signal]:
         yield Signal("concentration", rows[0][0], values={"share": f"{share:.0%}"})
 
 
-def _boundaries(links: Mapping[str, set[str]]) -> Iterator[Signal]:
+def find_boundaries(links: Mapping[str, set[str]]) -> Iterator[Signal]:
     for source, targets in links.items():
         folders = source.lower().split("/")[:-1]
         if "api" not in folders or "internal" in folders:
@@ -204,7 +208,7 @@ def _boundaries(links: Mapping[str, set[str]]) -> Iterator[Signal]:
                 yield Signal("api-uses-internal", source, None, target, {"target": target})
 
 
-def _layers(links: Mapping[str, set[str]], layers: Sequence[str]) -> Iterator[Signal]:
+def find_layer_breaks(links: Mapping[str, set[str]], layers: Sequence[str]) -> Iterator[Signal]:
     """`layers` are folders from the outside in. A file may use its own layer and those after."""
 
     def layer(path: str) -> int | None:

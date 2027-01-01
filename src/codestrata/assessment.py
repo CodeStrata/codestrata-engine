@@ -16,7 +16,15 @@ from typing import Any
 
 from codestrata import __version__
 from codestrata.analysis.dead_code import Unused, find_dead_code
-from codestrata.analysis.health import Band, FileHealth, assess_health, average_health
+from codestrata.analysis.first_page import first_page, headline
+from codestrata.analysis.health import (
+    Band,
+    CodeRead,
+    FileHealth,
+    assess_health,
+    average_health,
+    code_read,
+)
 from codestrata.analysis.hotspots import Hotspot, file_hotspots, function_hotspots
 from codestrata.analysis.licenses import unlisted
 from codestrata.analysis.prioritize import prioritize
@@ -25,6 +33,7 @@ from codestrata.config import Config
 from codestrata.contracts import (
     CONTROL,
     OPEN_STATUSES,
+    Category,
     EvidenceClass,
     ExceptionStatus,
     Finding,
@@ -39,12 +48,17 @@ from codestrata.db import Index
 from codestrata.ingest import IngestResult, ingest_repository
 from codestrata.ingest.git_history import Coverage, ingest_history, modified_paths
 from codestrata.ingest.sarif import NOT_PROBLEMS, SarifResult, ingest_sarif
-from codestrata.rules.engine import RuleReport, evaluate_rules
+from codestrata.ingest.traverse import PARSED_LANGUAGES, detect_language, set_aside
+from codestrata.rules.engine import Outcome, RuleReport, evaluate_rules
 from codestrata.rules.exceptions import Entry, ExceptionReport, apply_exceptions
+from codestrata.rules.model import load_catalog
 
 SCHEMA = "codestrata.assessment/v1"
 _MAX_LISTED = 25
 _MAX_TASKS = 50
+_MAX_NAMED = 5
+# With more files than this set aside and no production code, their folders are named.
+_MANY = 10
 
 
 @dataclass(frozen=True)
@@ -101,14 +115,23 @@ def assess(
     exceptions = apply_exceptions(root, index, now)
     findings = sorted(index.findings(), key=_order)
     tasks = prioritize(index, findings)
-    coverage = _coverage(index, ingested, config)
+    entries, facts = first_page(index, load_catalog(), findings, rules.asides)
+    read = code_read(index)
+    coverage = _coverage(index, ingested, config, read)
+    facts["all_clear"] = _all_clear(
+        facts,
+        findings,
+        rules,
+        read,
+        is_all_aside=not read.files and bool(coverage["set_aside"]),
+    )
     document = {
         "schema": SCHEMA,
         # The same fields as the `engine` block of `codestrata.report-index/v1`.
         "engine": {
             "engine_version": __version__,
             "client": client,
-            "summary": _summary(findings, health, index),
+            "summary": _summary(findings, health, index, read),
         },
         "repository": {
             "name": _clean(name),
@@ -118,10 +141,13 @@ def assess(
         },
         "coverage": coverage,
         "limits": [
-            *_limits(coverage, history.coverage, exceptions, findings, imported),
+            *_limits(coverage, history.coverage, exceptions, findings, imported, read.uncounted),
+            *_name_limits(rules, coverage),
             *_license_limits(rules.licenses, config.policy.disallowed_licenses),
+            "AI services that the code calls are not listed here. "
+            "The CodeStrata NIST scan does that",
         ],
-        "health": _health(health, index),
+        "health": _health(health, index, read),
         "hotspots": {
             "files": _hotspots(file_hotspots(index, now=None).ranked),
             "functions": _hotspots(function_hotspots(index, now=None).ranked),
@@ -132,8 +158,13 @@ def assess(
         "licenses": _licenses(rules.licenses),
         "ruleset_digest": rules.ruleset_digest,
         "exceptions": describe_exceptions(exceptions, now),
+        "first_page": entries,
+        "first_page_facts": facts,
+        "headline": headline(entries, facts, read.percent, is_enough=read.is_enough),
         "next": [asdict(task) for task in tasks[:_MAX_TASKS]],
         "tasks": len(tasks),
+        # Entries that stand for a folder with test, sample, copied or generated code (EN-38).
+        "set_aside_findings": list(rules.asides),
         # Not when a tool ran, which differs between two equal results.
         "findings": [
             finding.model_dump(mode="json", exclude={"ingested_at"}) for finding in findings
@@ -144,10 +175,45 @@ def assess(
     return Assessment(plain, rules.secrets)
 
 
+def _all_clear(
+    facts: Mapping[str, Any],
+    findings: Iterable[Finding],
+    rules: RuleReport,
+    read: CodeRead,
+    *,
+    is_all_aside: bool,
+) -> bool:
+    """Whether a page may say that no urgent safety problem was found. Not when something is held
+    back, when a tool found something severe, or when a check of the first page was incomplete."""
+
+    severe = any(
+        finding.severity in {Severity.CRITICAL, Severity.HIGH}
+        and finding.status in {*OPEN_STATUSES, FindingStatus.STALE}
+        and finding.origin_tool is not OriginTool.CODESTRATA
+        for finding in findings
+    )
+    is_complete = all(
+        result.outcome is Outcome.CHECKED
+        for result in rules.results
+        if result.rule.category in {Category.SECURITY, Category.AI_READINESS}
+    )
+    is_open = any(facts[name] for name in _OPEN)
+    is_complete = is_complete and not rules.unread_asides
+    return not (is_open or severe) and is_complete and read.is_enough and not is_all_aside
+
+
+_OPEN = (
+    "safety",
+    "not_confirmed",
+    "secrets_outside_production",
+    "severe_outside_production",
+)
+
+
 def _masked_names(item: dict[str, Any]) -> dict[str, Any]:
     """A file or folder can have a credential as its name. All other texts are masked before."""
 
-    for key in ("path", "id", "symbol_id"):
+    for key in ("path", "id", "symbol", "symbol_id"):
         if isinstance(value := item.get(key), str):
             item[key] = mask_secrets(value)
     return item
@@ -169,13 +235,16 @@ def _clean(text: str) -> str:
 
 
 def _summary(
-    findings: Iterable[Finding], health: Mapping[str, FileHealth], index: Index
+    findings: Iterable[Finding], health: Mapping[str, FileHealth], index: Index, read: CodeRead
 ) -> dict[str, Any]:
     findings = list(findings)
     severities = Counter(
         finding.severity for finding in findings if finding.status in OPEN_STATUSES
     )
     statuses = Counter(finding.status for finding in findings)
+    score = _average(health, _lines(index, Role.PROD)) if read.is_enough else None
+    # Files with nothing but comments were read, and still give no score.
+    is_empty = read.is_enough and score is None
     return {
         "report_type": "assessment",
         "findings": severities.total(),
@@ -186,7 +255,11 @@ def _summary(
         ),
         "by_severity": {severity.value: severities[severity] for severity in Severity},
         "by_status": {status.value: statuses[status] for status in FindingStatus},
-        "code_health": _average(health, _lines(index, Role.PROD)),
+        # Without a score from half of the code, no number at all: people remember the number and
+        # not the note (EN-35).
+        "code_health": score,
+        "prod_coverage_pct": read.percent,
+        "health_status": "no_production_code" if is_empty else read.status,
     }
 
 
@@ -199,7 +272,9 @@ def _average(health: Mapping[str, FileHealth], lines: Mapping[str, int]) -> floa
     return average_health({path: item.score for path, item in health.items()}, lines)
 
 
-def _coverage(index: Index, ingested: IngestResult, config: Config) -> dict[str, Any]:
+def _coverage(
+    index: Index, ingested: IngestResult, config: Config, read: CodeRead
+) -> dict[str, Any]:
     counts: dict[str, dict[str, int]] = {
         column: dict(
             index.connection.execute(
@@ -220,7 +295,17 @@ def _coverage(index: Index, ingested: IngestResult, config: Config) -> dict[str,
                 "AND language IS NOT NULL AND role IN ('prod', 'test') GROUP BY 1 ORDER BY 1"
             ).fetchall()
         ),
+        "production": {
+            "files": read.files,
+            "files_read": read.read_files,
+            "lines": read.lines,
+            "lines_read": read.read_lines,
+            "lines_not_read": dict(read.unread),
+            "files_not_counted": len(read.uncounted),
+            "text": read.text,
+        },
         "skipped": dict(sorted(skipped.items())),
+        "set_aside": _set_aside(index),
         # What the configuration leaves out must never look like a clean result.
         "excluded_by_configuration": [_clean(pattern) for pattern in config.ingest.exclude],
     }
@@ -232,6 +317,7 @@ def _limits(
     exceptions: ExceptionReport,
     findings: Iterable[Finding],
     imported: SarifResult | None,
+    uncounted: Sequence[str],
 ) -> Iterator[str]:
     """What this result does not cover, in words. Every report shows it."""
 
@@ -240,12 +326,20 @@ def _limits(
         yield f"The configuration excludes files, and nothing in them was checked: {named}"
     if skipped := sum(coverage["skipped"].values()):
         yield f"Paths that could not be read: {skipped}"
+    if text := coverage["production"]["text"]:
+        yield text
+    if names := uncounted[:_MAX_NAMED]:
+        more = len(uncounted) - len(names)
+        yield (
+            "Production files that are too large or not text, so that nobody counted their lines: "
+            f"{', '.join(map(_clean, names))}" + (f" and {more} more" if more else "")
+        )
     status = coverage["by_parse_status"]
     if unparsed := status.get(ParseStatus.PARTIAL, 0) + status.get(ParseStatus.UNKNOWN, 0):
         yield f"Code files that could not be parsed completely: {unparsed}"
     roles = coverage["by_role"]
     if foreign := roles.get(Role.VENDOR, 0) + roles.get(Role.GENERATED, 0):
-        yield f"Files of others and generated files, which no rule checks: {foreign}"
+        yield f"Files of others and generated files, which only security rules check: {foreign}"
     if languages := coverage["without_grammar"]:
         named = ", ".join(f"{name} ({count})" for name, count in languages.items())
         yield f"Languages without rules for code and without a health score: {named}"
@@ -272,13 +366,57 @@ def _limits(
     yield from (f"Exception without effect: {problem}" for problem in exceptions.problems)
 
 
-def _health(health: Mapping[str, FileHealth], index: Index) -> dict[str, Any]:
+def _name_limits(rules: RuleReport, coverage: Mapping[str, Any]) -> Iterator[str]:
+    """What the names of files and folders decide."""
+
+    if rules.skipped_settings:
+        yield (
+            "Files whose settings no rule read, because of their name (lock files, schemas and "
+            f"translation tables): {rules.skipped_settings}"
+        )
+    if rules.unread_asides:
+        yield (
+            "Files with tests, samples, copied or generated code that could not be read "
+            f"completely: {rules.unread_asides}"
+        )
+    aside = coverage["set_aside"]
+    if not coverage["production"]["files"] and sum(item["files"] for item in aside) > _MANY:
+        yield _aside_text(aside)
+
+
+def _aside_text(aside: Sequence[Mapping[str, Any]]) -> str:
+    total = sum(item["files"] for item in aside)
+    named = ", ".join(f"{item['folder']} ({item['reason']}, {item['files']})" for item in aside[:3])
+    return (
+        f"{total} code files count as something other than production code because of their name: "
+        f"{named}. If that is wrong, rename the folder"
+    )
+
+
+def _set_aside(index: Index) -> list[dict[str, Any]]:
+    """The folders whose code in a supported language is no production code, the largest first."""
+
+    rows = index.connection.execute(
+        "SELECT path, role FROM files WHERE role != 'prod' AND language IS NOT NULL ORDER BY path"
+    )
+    counts: Counter[tuple[str, str]] = Counter()
+    for path, role in rows:
+        if detect_language(path) in PARSED_LANGUAGES and (aside := set_aside(path, Role(role))):
+            counts[aside.folder or "./", aside.reason] += 1
+    ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    return [
+        {"folder": _clean(folder), "reason": reason, "files": count}
+        for (folder, reason), count in ordered[:_MAX_LISTED]
+    ]
+
+
+def _health(health: Mapping[str, FileHealth], index: Index, read: CodeRead) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for role in (Role.PROD, Role.TEST):
         lines = _lines(index, role)
         bands = Counter(health[path].band for path in lines if path in health)
         result[role] = {
-            "average": _average(health, lines),
+            "average": _average(health, lines) if role is Role.TEST or read.is_enough else None,
             "files": {band.value: bands[band] for band in Band},
         }
     production = [health[path] for path in _lines(index, Role.PROD) if path in health]
@@ -356,6 +494,8 @@ def _rules(report: RuleReport) -> list[dict[str, Any]]:
             "category": result.rule.category,
             "severity": result.rule.severity,
             "help": result.rule.help,
+            "surface": result.rule.surface,
+            "label": result.rule.label,
             "controls": list(result.rule.controls),
             "outcome": result.outcome,
             "reason": result.reason,

@@ -6,7 +6,13 @@ from typing import Any
 
 import pytest
 
-from codestrata.reporting.github import MARKER, render_annotations, render_comment, render_line
+from codestrata.reporting.github import (
+    MARKER,
+    is_address,
+    render_annotations,
+    render_comment,
+    render_line,
+)
 
 
 def finding(**changes: Any) -> dict[str, Any]:
@@ -40,6 +46,17 @@ def document(*findings: dict[str, Any], **changes: Any) -> dict[str, Any]:
         "fixed": 0,
         "health": [],
         "reach": None,
+        "partners": [],
+        "graph_diff": {
+            "status": "complete",
+            "reasons": [],
+            "new_cycles": [],
+            "new_crossings": [],
+            "new_external_edges": [],
+            "broken_cycles": [],
+            "edge_counts": {"added": 0, "removed": 0},
+            "nearby": {"files": [], "links": [], "more_files": 0, "more_links": 0},
+        },
         "limits": [],
         **changes,
     }
@@ -58,6 +75,100 @@ def test_nothing_is_written_when_all_is_well() -> None:
         )
 
 
+def test_notes_are_counted_apart() -> None:
+    note = finding(severity="info")
+    assert "\n2 new findings (+1 info): 1 high, 1 medium. Changed" in render_comment(
+        document(finding(), finding(severity="high"), note, note | {"status": "excepted"})
+    )
+    link = note | {"rule_id": "change/new-service"}
+    assert "\nNo new findings (+1 info). Changed" in render_comment(document(link))
+
+
+def test_solved_problems_are_next_to_each_other() -> None:
+    cycle = {"files": ["a.py", "b.py", "a.py"], "source": "a.py", "target": "b.py", "line": None}
+    graph = document()["graph_diff"]
+
+    def text(count: int, *findings: dict[str, Any]) -> str:
+        solved = graph | {"broken_cycles": [cycle] * count}
+        return render_comment(document(*findings, fixed=2, graph_diff=solved), "https://x.dev/1")
+
+    assert "-1). Old findings that are gone: 2. Broken cycles: 1.\n" in text(1, finding())
+    # The list ends there.
+    assert "Broken cycles: 10 or more.\n" in text(10, finding())
+    assert "Broken cycles" not in text(0, finding())
+    # Good news and a page are no reason to disturb anybody.
+    assert text(1) == ""
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/acme/shop/actions/runs/1/artifacts/2",
+        "https://reports.example.com:8443/pr/12?a=1&copy=2#top",
+        "https://localhost/a_(b)*c*~d'/%5B1%5D",
+        "https://xn--bcher-kva.example",
+    ],
+)
+def test_the_link_to_the_page(url: str) -> None:
+    assert is_address(url)
+    lines = render_comment(document(finding()), url).split("\n")
+    assert lines[5] == f"[**Visual PR report**](<{url.replace('&', '&amp;')}>)"
+    assert lines[4] == lines[6] == ""
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "",
+        "http://example.com/",
+        "HTTPS://example.com/",
+        "//example.com/",
+        "javascript:alert(1)",
+        "data:text/html,x",
+        "https://",
+        "https:///path",
+        "https://github.com@example.com/",
+        "https://user:key@example.com/",
+        "https://-example.com/",
+        "https://example..com/",
+        "https://[::1]/",
+        "https://example.com:x/",
+        "https://example.com\\@other.example/",
+        "https://example.com/a b",
+        " https://example.com/",
+        "https://example.com/\n",
+        "https://example.com/\n::error::x",
+        "https://example.com/>) [x](https://other.example",
+        "https://example.com/##[error]x",
+        "https://example.com/](x)",
+        "https://example.com/`x`",
+        "https://example.com/|",
+        "https://example.com/%zz",
+        "https://example.com/\u202e",
+        "https://ex\u0430mple.com/",
+        "https://g\u0131thub.com/",
+        "https://\u017fhop.example/",
+        "https://\u212a.example/",
+        "https://example.com/" + "a" * 2_000,
+    ],
+)
+def test_other_addresses_are_refused(url: str) -> None:
+    assert not is_address(url)
+    with pytest.raises(ValueError, match="no plain https address"):
+        render_comment(document(finding()), url)
+
+
+def test_a_comment_is_never_too_long_for_github() -> None:
+    many = [finding(message="&" * 600, path=f"{'x' * 200}/{n}.py") for n in range(20)]
+    text = render_comment(document(*many, limits=["<" * 600] * 30))
+    assert 55_000 < len(text.encode()) < 65_536
+    assert text.endswith("\n\nThe rest is too long for a comment.\n")
+    assert text.count("<details>") == text.count("</details>")
+    text = render_comment(document(*many[:5], limits=["<" * 600] * 60))
+    assert text.endswith("\n\n</details>\n\nThe rest is too long for a comment.\n")
+    assert text.count("<details>") == text.count("</details>")
+
+
 def test_a_check_that_was_not_complete_is_not_silent() -> None:
     partial = {
         "name": "a",
@@ -68,6 +179,7 @@ def test_a_check_that_was_not_complete_is_not_silent() -> None:
     }
     text = render_comment(document(checks=[partial]))
     assert "**Partial:** Alpha: x.py was not read" in text
+    assert "\nNo new findings, but not everything could be checked. Changed" in text
 
 
 @pytest.mark.parametrize(
@@ -114,8 +226,7 @@ def test_the_comment() -> None:
     text = render_comment(found)
     assert text.startswith(f"{MARKER}\n### CodeStrata: low risk, 12 of 100\n")
     assert (
-        "New findings: 1 (1 medium). Changed files: 1 (+2, -1). Old findings that are gone: 2."
-        in text
+        "1 new finding: 1 medium. Changed files: 1 (+2, -1). Old findings that are gone: 2." in text
     )
     assert "| medium | `shop.py:3` | A print is left<br>" in text
     assert "Other files: 12 or more. Test files: 0." in text

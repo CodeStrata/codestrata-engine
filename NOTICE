@@ -9,7 +9,7 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the LICENSE file for th
 full license text.
 
 As an additional permission under section 7 of that license, the generated files
-TOPOLOGY.html, report.html, assessment.json, assessment.sarif and topology.json may be
+TOPOLOGY.html, report.html, pr-report.html, assessment.json, assessment.sarif and topology.json may be
 shared and hosted without its conditions, also when a modified engine wrote them. The exact terms are in the CodeStrata Report
 Output Exception at the end of the LICENSE file. The notices below still apply to them.
 

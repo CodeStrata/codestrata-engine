@@ -2,6 +2,16 @@
 rules:
   - id: ai.wildcard-permission
     title: An AI agent may run any command
+    surface: page1
+    page:
+      title: "Limit the commands of the AI agent"
+      why: "The agent may run any command. A text in a file or on a web page can make it delete or send away data."
+      change:
+        - "List the commands that the agent needs"
+        - "Replace the wildcard with these commands"
+      done_when: "No rule allows every command."
+      owner: "An AI tool may run any command on the computers of your developers."
+      who: agent_with_review
     category: ai_readiness
     severity: high
     confidence: high
@@ -13,6 +23,16 @@ rules:
     signal: harness-wildcard-permission
   - id: ai.bypass-permissions
     title: An AI agent runs without permission checks
+    surface: page1
+    page:
+      title: "Let the AI agent ask before it acts"
+      why: "The agent runs every command without a question. A text in a file or on a web page can make it delete or send away data."
+      change:
+        - "Remove the setting"
+        - "Allow the commands that are needed one by one"
+      done_when: "The agent asks before a command that is not on the list."
+      owner: "An AI tool works on your code without anyone checking what it does."
+      who: agent_with_review
     category: ai_readiness
     severity: high
     confidence: high
@@ -24,6 +44,7 @@ rules:
     signal: harness-bypass-permissions
   - id: ai.all-mcp-servers
     title: Every MCP server of the project is trusted
+    surface: appendix
     category: ai_readiness
     severity: medium
     confidence: high
@@ -35,6 +56,7 @@ rules:
     signal: harness-all-mcp-servers
   - id: ai.no-deny-rules
     title: Nothing is forbidden for an AI agent
+    surface: appendix
     category: ai_readiness
     severity: low
     confidence: medium
@@ -46,6 +68,7 @@ rules:
     signal: harness-no-deny-rules
   - id: ai.unpinned-mcp-server
     title: MCP server without a fixed version
+    surface: appendix
     category: ai_readiness
     severity: medium
     confidence: high
@@ -57,6 +80,7 @@ rules:
     signal: harness-unpinned-mcp-server
   - id: ai.insecure-mcp-url
     title: MCP server without encryption
+    surface: appendix
     category: ai_readiness
     severity: high
     confidence: high
@@ -68,6 +92,17 @@ rules:
     signal: harness-insecure-mcp-url
   - id: ai.secret-in-harness
     title: Credential in the setup of an AI agent
+    surface: page1
+    page:
+      title: "Replace the credential in the setup of the AI agent"
+      why: "Everyone who can read this repository can use it, and the AI agent sends it to its provider. It stays in the history of Git."
+      change:
+        - "Make a new credential, and put it into an environment variable"
+        - "Refer to the variable, as in `${API_KEY}`"
+        - "Revoke the old credential"
+      done_when: "The old credential is no longer accepted, and a person confirms that."
+      owner: "A password in the settings of an AI tool is readable by everyone who sees the code."
+      who: person
     category: ai_readiness
     severity: high
     confidence: high
@@ -80,6 +115,16 @@ rules:
     signal: harness-secret
   - id: ai.hook-downloads-code
     title: Hook that runs code from the network
+    surface: page1
+    page:
+      title: "Stop the hook from running code of the network"
+      why: "Whoever controls that address can run commands on the computers of your developers."
+      change:
+        - "Read the script, and keep it in the repository"
+        - "Or check its hash before it runs"
+      done_when: "The hook runs only code that is in the repository or that fits a fixed hash."
+      owner: "An AI tool downloads programs and runs them without a check."
+      who: agent_with_review
     category: ai_readiness
     severity: high
     confidence: high
@@ -91,6 +136,7 @@ rules:
     signal: harness-download-and-run
   - id: ai.hidden-text
     title: Invisible text in instructions for an AI agent
+    surface: appendix
     category: ai_readiness
     severity: high
     confidence: medium
@@ -102,6 +148,7 @@ rules:
     signal: harness-hidden-text
   - id: ai.missing-instructions
     title: No instructions for AI agents
+    surface: appendix
     category: ai_readiness
     severity: info
     confidence: high
@@ -113,6 +160,16 @@ rules:
     signal: harness-missing-instructions
   - id: ai.unsafe-model-file
     title: Model file that can run code
+    surface: page1
+    page:
+      title: "Load the model in a format without code"
+      why: "This format can hold a program that runs as soon as the file is opened."
+      change:
+        - "Use the safetensors format, or `weights_only=True` in PyTorch"
+        - "Test that the model gives the same results"
+      done_when: "No model file is opened in a format that can run code."
+      owner: "Opening a prepared model file could run a stranger's program on your server."
+      who: agent_with_review
     category: ai_readiness
     severity: medium
     confidence: medium
@@ -128,6 +185,16 @@ rules:
         where: [{argument: any, lacks: 'safe_mode\s*=\s*True'}]
   - id: ai.remote-model-code
     title: Model that brings its own code
+    surface: page1
+    page:
+      title: "Fix the model to a version that was reviewed"
+      why: "The model brings its own program. Its owner can change that program at any time, and your server runs it."
+      change:
+        - "Remove `trust_remote_code=True` if the model works without it"
+        - "Otherwise read its code, and fix `revision` to that commit"
+      done_when: "The code runs no program of a model, or only the one of a fixed commit."
+      owner: "Your app runs a program that somebody else can change at any time."
+      who: agent_with_review
     category: ai_readiness
     severity: high
     confidence: high

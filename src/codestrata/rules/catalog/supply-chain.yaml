@@ -2,6 +2,7 @@
 rules:
   - id: dependency.conflicting-exact-versions
     title: Two versions of one package
+    surface: appendix
     category: supply_chain
     severity: high
     confidence: high
@@ -13,6 +14,7 @@ rules:
     signal: dependency-conflict
   - id: dependency.duplicate-declaration
     title: Package declared twice
+    surface: appendix
     category: supply_chain
     severity: low
     confidence: high
@@ -24,6 +26,7 @@ rules:
     signal: dependency-duplicate
   - id: dependency.mutable-version
     title: Version that can change
+    surface: appendix
     category: supply_chain
     severity: medium
     confidence: high
@@ -35,6 +38,7 @@ rules:
     signal: dependency-mutable
   - id: dependency.unbounded-requirement
     title: Package without a version
+    surface: appendix
     category: supply_chain
     severity: medium
     confidence: high
@@ -46,6 +50,7 @@ rules:
     signal: dependency-unbounded
   - id: dependency.unresolved-version
     title: Version from a property that does not exist
+    surface: appendix
     category: supply_chain
     severity: medium
     confidence: high
@@ -57,6 +62,7 @@ rules:
     signal: dependency-unresolved
   - id: license.disallowed
     title: License that the policy forbids
+    surface: appendix
     category: supply_chain
     severity: medium
     confidence: medium
@@ -68,6 +74,16 @@ rules:
     signal: license-disallowed
   - id: security.known_vulnerability
     title: Package with a known vulnerability
+    surface: page1
+    page:
+      title: "Update the package with a known vulnerability"
+      why: "The problem is public, so attackers know how to use it."
+      change:
+        - "Update to a version without the vulnerability"
+        - "Run the tests"
+      done_when: "The list of vulnerabilities no longer names the installed version."
+      owner: "Your app contains a part with a publicly known weakness."
+      who: agent_with_review
     category: supply_chain
     severity: high
     confidence: high
@@ -78,6 +94,7 @@ rules:
     unavailable: it needs a list of vulnerabilities; pass a SARIF file of Trivy or Snyk with --ingest-sarif
   - id: maintainability.dependency_age
     title: Package that is years behind
+    surface: appendix
     category: supply_chain
     severity: low
     confidence: medium

@@ -73,6 +73,7 @@ class _Config(NamedTuple):
     paths: _Paths
     extends: str | None
     references: tuple[str, ...]
+    is_cut: bool = False  # a limit left something out
 
 
 def external(module: str, resolution: Resolution = Resolution.EXACT) -> Module:
@@ -152,12 +153,25 @@ class PythonModules:
         return list(found)
 
 
+_CONFIGS = ("tsconfig.json", "jsconfig.json")
+
+
 class ScriptModules:
-    def __init__(self, root: Path, hashes: Mapping[str, str], max_bytes: int) -> None:
+    def __init__(
+        self,
+        root: Path,
+        hashes: Mapping[str, str],
+        max_bytes: int,
+        places: Mapping[str, Path] | None = None,
+    ) -> None:
+        """`places` says where a file is, when it is not in `root`."""
+
         self._root = root
+        self._places = places or {}
         self._hashes = hashes  # SHA-256 by path
         self._max_bytes = max_bytes
         self._configs: dict[str, _Config] = {}
+        self._unread: set[str] = set()
         self._paths: dict[str, tuple[_Paths, ...]] = {}  # by directory
         self._found: dict[tuple[str, str], Module | None] = {}
         self._packages: dict[str, list[tuple[str, tuple[str, ...]]]] = {}  # directory, entries
@@ -176,6 +190,47 @@ class ScriptModules:
         if key not in self._found:
             self._found[key] = self._find(directory, module.partition("?")[0])
         return self._found[key]
+
+    def settings(self, paths: Iterable[str]) -> object:
+        """What decides where an import leads: the packages, and the settings in `paths`."""
+
+        return self._packages, {path: self._config(path) for path in paths if path in self._hashes}
+
+    def has_cut(self, paths: Iterable[str]) -> bool:
+        """Whether something in these settings was left out, or could not be read."""
+
+        paths = list(paths)
+        for path in paths:
+            if path in self._hashes:
+                self._config(path)
+        # Any other JSON file can have any content.
+        if self._unread.intersection(paths) and self._unread.intersection(paths, self._used()):
+            return True
+        for path in paths:
+            following: str | None = path if path in self._hashes else None
+            for _ in range(_MAX_EXTENDS + 1):
+                if following is None:
+                    break
+                config = self._config(following)
+                if config.is_cut:
+                    return True
+                following = config.extends
+            else:
+                return True
+        return False
+
+    def _used(self) -> set[str]:
+        """The files that decide where an import leads."""
+
+        names = {*_CONFIGS, "package.json"}
+        pending = [path for path in self._hashes if posixpath.basename(path) in names]
+        found = set(pending)
+        while pending:
+            config = self._config(pending.pop())
+            following = {*config.references, *filter(None, [config.extends])} - found
+            found |= following
+            pending += following
+        return found
 
     def beside(self, directory: str, path: str) -> str | None:
         """An exact file name, relative to `directory`."""
@@ -225,7 +280,7 @@ class ScriptModules:
 
         passed = []
         while directory not in self._paths:
-            names = (posixpath.join(directory, n) for n in ("tsconfig.json", "jsconfig.json"))
+            names = (posixpath.join(directory, name) for name in _CONFIGS)
             path = next((name for name in names if name in self._hashes), None)
             if path is not None:
                 projects = [path, *self._config(path).references]
@@ -266,6 +321,7 @@ class ScriptModules:
                 _read_paths(posixpath.dirname(path), options),
                 self._config_path(path, data.get("extends")),
                 tuple(dict.fromkeys(references)),
+                _is_cut(options.get("paths"), listed, data.get("extends")),
             )
         return self._configs[path]
 
@@ -278,16 +334,22 @@ class ScriptModules:
         return next((o for o in options if o.endswith(".json") and o in self._hashes), None)
 
     def _read(self, path: str) -> dict[str, Any]:
-        content = read_file(self._root / path, self._max_bytes)
+        data = self._json(path)
+        if isinstance(data, dict):
+            return data
+        self._unread.add(path)
+        return {}
+
+    def _json(self, path: str) -> object:
+        content = read_file(self._places.get(path, self._root / path), self._max_bytes)
         # The index must not depend on text that it has not seen.
         if content is None or hashlib.sha256(content).hexdigest() != self._hashes[path]:
-            return {}
+            return None
         try:
             text = _JSON_COMMENT.sub(r"\1", content.decode("utf-8-sig"))
-            data = json.loads(_JSON_COMMA.sub(r"\1", text))
+            return json.loads(_JSON_COMMA.sub(r"\1", text))
         except (ValueError, RecursionError):
-            return {}
-        return data if isinstance(data, dict) else {}
+            return None
 
 
 def _text(value: object) -> str | None:
@@ -296,6 +358,18 @@ def _text(value: object) -> str | None:
 
 def _list(value: object) -> list[Any]:
     return value[:_MAX_REFERENCES] if isinstance(value, list) else []
+
+
+def _is_cut(paths: object, references: object, extends: object) -> bool:
+    if extends is not None and _text(extends) is None:
+        return True  # A list of files is not read.
+    if isinstance(references, list) and len(references) > _MAX_REFERENCES:
+        return True
+    if not isinstance(paths, dict):
+        return False
+    return sum("*" in pattern for pattern in paths) > _MAX_WILDCARDS or any(
+        isinstance(listed, list) and len(listed) > _MAX_FALLBACKS for listed in paths.values()
+    )
 
 
 def _read_paths(directory: str, options: dict[str, Any]) -> _Paths:

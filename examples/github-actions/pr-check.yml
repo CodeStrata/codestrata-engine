@@ -1,0 +1,82 @@
+# Checks every pull request, writes one comment and keeps the visual report.
+# Copy it to .github/workflows/codestrata-pr-check.yml in your repository.
+
+name: CodeStrata pull request check
+
+on: pull_request # Not `pull_request_target`, which gives forks more rights.
+
+permissions: {}
+
+concurrency:
+  group: codestrata-pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write # Only for the comment.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # The check needs the base branch and the history.
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - run: pip install "codestrata>=0.5.0"
+
+      # Fails the job on a new finding of severity high or worse, and when something could not be checked.
+      # Never put the title or the branch name of a pull request into a command. A variable is safe.
+      - name: Check the change
+        run: |
+          codestrata pr-check --base "origin/$GITHUB_BASE_REF" --fail-on high \
+            --format html --output "$RUNNER_TEMP/pr-report.html"
+
+      # Without `archive`, the link opens the page in the browser. Who can read the repository can read it.
+      - name: Keep the visual report
+        id: report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/pr-report.html
+          archive: false
+          if-no-files-found: error
+
+      # Notes on the lines of the change, and the text of the comment. It is empty when all is well.
+      - name: Write the comment
+        id: comment
+        if: ${{ !cancelled() }}
+        env:
+          REPORT_URL: ${{ steps.report.outputs.artifact-url }}
+        run: |
+          codestrata pr-check --base "origin/$GITHUB_BASE_REF" --format github \
+            --comment "$RUNNER_TEMP/pr-comment.md" ${REPORT_URL:+--report-url "$REPORT_URL"}
+
+      # One comment, which every run updates. It goes away when all is well again.
+      # A pull request from a fork has no right to write, and its result is on the page of the run.
+      - name: Update the comment
+        if: >-
+          ${{ !cancelled() && steps.comment.outcome == 'success'
+          && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          issues="repos/$GITHUB_REPOSITORY/issues"
+          text="$RUNNER_TEMP/pr-comment.md"
+          found=$(gh api --paginate "$issues/$NUMBER/comments?per_page=100" --jq '.[]
+            | select(.user.login == "github-actions[bot]")
+            | select(.body | startswith("<!-- codestrata:pr-check -->")) | .id')
+          id=${found%%$'\n'*}
+          if [ -s "$text" ] && [ -n "$id" ]; then
+            gh api --silent --method PATCH "$issues/comments/$id" --field "body=@$text"
+          elif [ -s "$text" ]; then
+            gh api --silent --method POST "$issues/$NUMBER/comments" --field "body=@$text"
+          elif [ -n "$id" ]; then
+            gh api --silent --method DELETE "$issues/comments/$id"
+          fi

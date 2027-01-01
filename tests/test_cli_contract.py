@@ -23,6 +23,8 @@ FIELDS = [
     "duration_ms",
     "findings",
     "code_health",
+    "prod_coverage_pct",
+    "health_status",
     "run_directory",
     "html_report",
     "json_report",
@@ -57,7 +59,10 @@ def test_the_document_has_every_command_and_option_and_no_other() -> None:
 def test_the_document_has_the_values_and_fields() -> None:
     sections = _sections()
     fields = sections["codestrata assess"].partition("| Field |")[2]
+    fields, _, first_page = fields.partition("| In the file |")
     assert re.findall(r"^\| `([a-z_]+)` \|", fields, flags=re.M) == FIELDS
+    names = re.findall(r"^\| `([a-z_]+)` \|", first_page, flags=re.M)
+    assert names == ["first_page", "first_page_facts", "headline", "set_aside_findings"]
     for values, name in ((Severity, "assess"), (ExceptionReason, "exception propose")):
         assert all(f"`{value}`" in sections[f"codestrata {name}"] for value in values)
     assert all(f"`{value}`" in sections["codestrata pr-check"] for value in cli.Format)
@@ -93,9 +98,9 @@ def test_one_line_of_json_and_nothing_else(run: Run, root: Path, tmp_path: Path)
         assert summary["findings"] == report["engine"]["summary"]["findings"] > 0
         assert summary["code_health"] == report["engine"]["summary"]["code_health"]
         assert summary["run_directory"] == str(tmp_path / "out")
-        names = {os.path.basename(summary[name]) for name in FIELDS[5:]}
+        names = {os.path.basename(summary[name]) for name in FIELDS[7:]}
         assert names == set(cli.REPORTS) - {"topology.json"}
-        assert all(Path(summary[name]).is_file() for name in FIELDS[5:])
+        assert all(Path(summary[name]).is_file() for name in FIELDS[7:])
 
 
 def test_a_failed_check_still_gives_the_line(run: Run, root: Path) -> None:

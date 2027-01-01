@@ -2,6 +2,17 @@
 rules:
   - id: ci.unpinned-action
     title: Action that can change under a tag
+    surface: page1
+    page:
+      title: "Fix each action of others to a commit"
+      why: "The owner of an action, or someone who takes over the account, can change what runs in your build. That code can read the secrets of the build."
+      change:
+        - "Find the full commit SHA of the version that you use now"
+        - "Write it after the @, with the version in a comment"
+        - "Let a tool such as Dependabot propose new versions"
+      done_when: "Every `uses:` line of an action of others ends with a commit SHA of 40 characters."
+      owner: "Your build runs programs of other people that can change without notice."
+      who: agent
     category: supply_chain
     severity: low
     confidence: high
@@ -18,6 +29,16 @@ rules:
         files: '(?:^|/)\.github/workflows/[^/]+\.ya?ml$|(?:^|/)action\.ya?ml$'
   - id: ci.script-injection
     title: Text of a visitor in a CI script
+    surface: page1
+    page:
+      title: "Take the text of visitors out of the build script"
+      why: "Anyone who can open an issue or a pull request can write a command into its title, and the build runs it with your secrets."
+      change:
+        - "Put the text into an environment variable of the step"
+        - "Use the variable in the script, in double quotes"
+      done_when: "No `run:` script contains a `${{ }}` with a title, a body, a branch name or a comment."
+      owner: "A stranger can make your build system run their commands."
+      who: agent_with_review
     category: security
     severity: high
     confidence: high
@@ -32,6 +53,16 @@ rules:
         files: '(?:^|/)\.github/workflows/[^/]+\.ya?ml$|(?:^|/)action\.ya?ml$'
   - id: ci.untrusted-checkout
     title: Code of a visitor runs with secrets
+    surface: page1
+    page:
+      title: "Stop running code of strangers with your secrets"
+      why: "This workflow runs for every pull request, also from strangers, and gives the code in it your secrets and a token with rights."
+      change:
+        - "Use the `pull_request` event for everything that builds or tests"
+        - "Keep `pull_request_target` only for steps that do not run the code"
+      done_when: "No workflow with `pull_request_target` checks out and runs the code of the pull request."
+      owner: "A stranger can read the passwords of your build system."
+      who: agent_with_review
     category: security
     severity: high
     confidence: medium
@@ -47,6 +78,16 @@ rules:
         file_has: '\bpull_request_target\b'
   - id: ci.write-all
     title: CI token with all rights
+    surface: page1
+    page:
+      title: "Give the build only the rights that it needs"
+      why: "With all rights, one bad package or action in the build can change your code and your releases."
+      change:
+        - "Set `permissions` to `contents: read` for the workflow"
+        - "Add single rights to the jobs that need them"
+      done_when: "No workflow has `write-all`, and each right belongs to a job that uses it."
+      owner: "One faulty part of your build could change everything in your code."
+      who: agent
     category: security
     severity: medium
     confidence: high

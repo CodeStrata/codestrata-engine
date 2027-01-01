@@ -25,6 +25,7 @@ from codestrata.analysis.supply_chain import Licenses, read_supply_chain
 from codestrata.config import Config
 from codestrata.contracts import (
     CONTROL,
+    Category,
     Finding,
     OriginTool,
     ParseStatus,
@@ -35,7 +36,15 @@ from codestrata.contracts import (
 from codestrata.db import Index
 from codestrata.ingest.anchors import Anchors
 from codestrata.ingest.git_history import Coverage, history_coverage
-from codestrata.ingest.traverse import PARSED_LANGUAGES, decode, read_file
+from codestrata.ingest.traverse import (
+    PARSED_LANGUAGES,
+    SAMPLE_FILE,
+    Aside,
+    decode,
+    detect_role,
+    read_file,
+    set_aside,
+)
 from codestrata.rules.model import (
     Catalog,
     Condition,
@@ -65,9 +74,25 @@ _MAX_SHOWN = 200
 # A longer value is no setting that a rule is about.
 _MAX_VALUE = 4_000
 _SEVERITIES = list(Severity)
+# Google gives such keys to web pages, and Firebase shows them to every visitor.
+PAGE_KEY = "a Google key of the kind that web pages show to every visitor"
+SERVICES = (
+    ("AKIA", "an access key of AWS"),
+    ("ASIA", "a temporary access key of AWS"),
+    ("github_pat_", "a personal access token of GitHub"),
+    ("gho_", "an OAuth token of GitHub"),
+    ("gh", "an access token of GitHub"),
+    ("npm_", "an access token of npm"),
+    ("glpat-", "an access token of GitLab"),
+    ("xox", "an access token of Slack"),
+    ("sk_live_", "a secret key of Stripe"),
+    ("rk_live_", "a restricted key of Stripe"),
+    ("sk-ant-", "an API key of Anthropic"),
+    ("sk-", "an API key of OpenAI or of a service with the same format"),
+    ("AIza", PAGE_KEY),
+)
 # With a zero byte in it, such a file was not checked for credentials.
 _SHOULD_BE_TEXT = re.compile(r"(?i)\.(?:adoc|csv|key|log|markdown|md|mdx|pem|rst|txt)$")
-_SKIPPED_ROLES = (Role.VENDOR, Role.GENERATED)
 # The whole statement for each measure, so that no text from a rule gets into one.
 _MEASURES = {
     measure: f"SELECT s.id, s.qualname, s.path, f.role, s.line_start, s.line_end, {column} "
@@ -109,6 +134,13 @@ class RuleReport:
     secrets: tuple[tuple[str, int], ...]
     # Lists of packages that could not be read completely.
     unread_manifests: tuple[str, ...] = ()
+    # Lock files and the like, whose settings no rule read because of their name.
+    skipped_settings: int = 0
+    # The findings that stand for a folder with test, sample, copied or generated code, and for
+    # how many places.
+    asides: Mapping[str, int] = field(default_factory=dict)
+    # Files outside production code that the rules about security could not read completely.
+    unread_asides: int = 0
 
 
 @dataclass(frozen=True)
@@ -118,6 +150,7 @@ class _File:
     language: str | None
     text: str
     content: bytes
+    aside: Aside | None = None
 
 
 @dataclass(frozen=True)
@@ -133,6 +166,8 @@ class _Match:
     subject: str | None = None
     symbol: str | None = None
     values: Mapping[str, str] = field(default_factory=dict)
+    # The rule is not made for this kind of file. One entry stands for all of these in a folder.
+    aside: Aside | None = None
 
 
 def evaluate_rules(
@@ -225,8 +260,17 @@ def evaluate_rules(
         for f in findings.values()
         if f.line_start and f.rule_id in of_secrets
     }
+    # An entry for a folder names one place, and the others have a credential too.
+    secrets |= {(m.path, m.line) for m in matches if m.aside and m.line and m.rule.is_secret}
     return RuleReport(
-        tuple(results), catalog.digest, licenses, tuple(sorted(secrets)), supply_chain.unread
+        tuple(results),
+        catalog.digest,
+        licenses,
+        tuple(sorted(secrets)),
+        supply_chain.unread,
+        run.skipped_settings,
+        {name: run.asides[name] for name in sorted(run.asides.keys() & findings.keys())},
+        len(run.unread_asides),
     )
 
 
@@ -267,6 +311,8 @@ class _Run:
         # The files that each rule could look at, and all production files with a syntax tree.
         self._looked: Counter[str] = Counter()
         self._parsed = 0
+        self.skipped_settings = 0
+        self.asides: dict[str, int] = {}
 
     def missed(self, rule: Rule, manifests: int, harness: int) -> int:
         """How many files a rule should have checked but could not, at least in part."""
@@ -285,6 +331,17 @@ class _Run:
             if _severity(rule, role) and (language in languages or (language and rule.text)):
                 paths |= missed
         return len(paths)
+
+    @property
+    def unread_asides(self) -> set[str]:
+        """Code and texts outside production code that no rule read completely (EN-38)."""
+
+        return {
+            path
+            for (language, role), paths in self._missed.items()
+            for path in paths
+            if set_aside(path, role) and (language or _is_text(path))
+        }
 
     def looked_at(self, rule: Rule, signals: Mapping[str, int]) -> int:
         """How much there was for the rule. `signals` has it for those that count for themselves."""
@@ -327,16 +384,18 @@ class _Run:
 
     def files(self) -> Iterator[_Match]:
         rows = self._index.connection.execute(
-            "SELECT path, role, language, parse_status, sha256 FROM files "
-            "WHERE role NOT IN (?, ?) ORDER BY path",
-            _SKIPPED_ROLES,
+            "SELECT path, role, language, parse_status, sha256 FROM files ORDER BY path"
         ).fetchall()
         for path, role_name, language, status, digest in rows:
             role = Role(role_name)
             content = read_file(self._root / path, self._config.max_file_bytes) if digest else None
             text = "" if content is None else decode(content)
             is_readable = content is not None and "\0" not in text
-            is_config = role is Role.CONFIG and not SKIPPED_FILES.search(path)
+            name = path.rpartition("/")[2]
+            is_config = role is Role.CONFIG or detect_role(name) is Role.CONFIG
+            if is_config and SKIPPED_FILES.search(path):
+                self.skipped_settings += 1
+                is_config = False
             if (
                 content is None
                 or (language and status in {ParseStatus.UNKNOWN, ParseStatus.PARTIAL})
@@ -347,7 +406,8 @@ class _Run:
                 self._missed["", role].add(path)
             if content is None or not is_readable:
                 continue
-            file = _File(path, role, language, text, content)
+            aside = set_aside(path, role)
+            file = _File(path, role, language, text, content, aside)
             is_parsed = status in {ParseStatus.OK, ParseStatus.PARTIAL}
             self._parsed += is_parsed and role is Role.PROD
             self._looked.update(
@@ -355,6 +415,7 @@ class _Run:
                 for rule in self._rules
                 if (rule.text or (is_parsed and language in rule.languages))
                 and _severity(rule, role)
+                and not _is_aside(rule, file)
                 and (language in rule.languages or any(_fits(c.files, path) for c in rule.text))
             )
             yield from self._text(file)
@@ -369,18 +430,18 @@ class _Run:
     def _text(self, file: _File) -> Iterator[_Match]:
         lines: list[str] | None = None
         for rule in self._rules:
-            if not rule.text or not _severity(rule, file.role):
+            if not rule.text or not _applies(rule, file):
                 continue
             for check in rule.text:
                 pattern = _multiline(check.line)
                 if not _fits(check.files, file.path) or not pattern.search(file.text):
                     continue
                 lines = lines or [line.rstrip("\r") for line in file.text.split("\n")]
-                for number in _lines_of(check, lines):
-                    yield _Match(rule, file.path, file.role, number)
+                for number, service in _lines_of(check, lines):
+                    yield _match(rule, file, number, values={"service": service})
 
     def _settings(self, file: _File) -> Iterator[_Match]:
-        rules = [rule for rule in self._rules if rule.settings and _severity(rule, file.role)]
+        rules = [rule for rule in self._rules if rule.settings and _applies(rule, file)]
         settings, is_cut = read_settings(file.path, file.text)
         if is_cut:
             self._missed["", file.role].add(file.path)
@@ -404,15 +465,16 @@ class _Run:
                     values = {"key": setting.key, "value": setting.value[:_MAX_SHOWN]}
                     if rule.is_secret:
                         del values["value"]
-                    yield _Match(rule, file.path, file.role, setting.line, values=values)
-        self._looked.update(about)
+                    yield _match(rule, file, setting.line, values=values)
+        # What stands in a test or a sample is no evidence for production.
+        self._looked.update(r.id for r in rules if r.id in about and not _is_aside(r, file))
 
     def _sites(self, file: _File) -> Iterator[_Match]:
         lower = file.text.lower()
         checks = [
             (rule, check)
             for rule in self._rules
-            if _severity(rule, file.role)
+            if _applies(rule, file)
             for check in rule.sites
             if file.language in check.languages
             and any(word in lower for word in _words(check))
@@ -453,9 +515,7 @@ class _Run:
                     end = re.search(r"\w[\w.]*$", full)
                     values = {"name": end[0] if end else _clean(full)[:_MAX_SHOWN]}
                     # With all lines of a long call, its first one is enough to find it.
-                    yield _Match(
-                        rule, file.path, file.role, site.line, site.line_end, values=values
-                    )
+                    yield _match(rule, file, site.line, site.line_end, values)
 
     # --- Findings
 
@@ -463,8 +523,11 @@ class _Run:
         places = {(match.rule.id, match.path, match.line) for match in matches}
         secrets = {(match.path, match.line) for match in matches if match.rule.is_secret}
         done = set()
+        yield from self._asides(matches, places, secrets)
         for match in matches:
             rule = match.rule
+            if match.aside:
+                continue
             # A line of a bundle can have thousands of matches.
             place = (rule.id, match.path, match.line, match.subject)
             if place in done:
@@ -478,9 +541,7 @@ class _Run:
             line = match.line
             subject = match.subject
             if subject is None and line:
-                subject = self._anchors.subject(
-                    match.path, line, is_secret=(match.path, line) in secrets, end=match.line_end
-                )
+                subject = self._subject(match, line, secrets)
             is_shown = line and (match.path, line) not in secrets and match.symbol is None
             text = self._anchors.shown(match.path, line) if line and is_shown else None
             yield Finding(
@@ -499,6 +560,93 @@ class _Run:
                 evidence_masked=text,
                 control_tags=rule.controls,
             )
+
+    def _subject(
+        self, match: _Match, line: int, secrets: set[tuple[str, int | None]]
+    ) -> str | None:
+        """What tells a place from the others. That of a line with a credential, which any rule can
+        have found, does not help to guess it."""
+
+        is_secret = (match.path, line) in secrets
+        return self._anchors.subject(match.path, line, is_secret=is_secret, end=match.line_end)
+
+    def _asides(
+        self,
+        matches: Iterable[_Match],
+        places: set[tuple[str, str, int | None]],
+        secrets: set[tuple[str, int | None]],
+    ) -> Iterator[Finding]:
+        """One entry for each rule and folder with test, sample, copied or generated code. A folder
+        name hides nothing (EN-38), and a copied library cannot fill the list."""
+
+        groups: dict[tuple[str, str, str], list[_Match]] = defaultdict(list)
+        for match in matches:
+            if match.aside and not any(
+                (other, match.path, match.line) in places for other in match.rule.yields_to
+            ):
+                key = (match.rule.id, match.aside.folder, match.aside.reason)
+                groups[key].append(match)
+        for (_, folder, reason), found in groups.items():
+            first, rule = found[0], found[0].rule
+            count = len({(match.path, match.line) for match in found})
+            others = f" There are {count} such places in {reason}" if count > 1 else ""
+            others = others or f" This is {reason}"
+            where = f" below {_clean(folder)}" if folder else ""
+            # With all its places in the id, an exception ends as soon as another place comes.
+            # Equal lines of two files are two places.
+            subjects = {
+                (match.path, self._subject(match, match.line, secrets) or "")
+                for match in found
+                if match.line
+            }
+            identifier = finding_id(
+                rule.id, OriginTool.CODESTRATA, folder, json.dumps([reason, *sorted(subjects)])
+            )
+            self.asides[identifier] = count
+            yield Finding(
+                id=identifier,
+                rule_id=rule.id,
+                evidence_class=rule.evidence,
+                category=rule.category,
+                severity=Severity.INFO,
+                confidence=rule.confidence,
+                path=first.path,
+                line_start=first.line,
+                line_end=first.line_end or first.line,
+                message=f"{_fill(rule.message, first.values)}{others}{where}. Check that it never "
+                "runs in production.",
+                control_tags=rule.controls,
+            )
+
+
+def _is_text(path: str) -> bool:
+    name = path.rpartition("/")[2]
+    return bool(_SHOULD_BE_TEXT.search(name)) or detect_role(name) is Role.CONFIG
+
+
+def _is_aside(rule: Rule, file: _File) -> bool:
+    """Whether a rule about security is not made for this kind of file."""
+
+    is_sample = bool(rule.settings and SAMPLE_FILE.search(file.path.rpartition("/")[2]))
+    return rule.category is Category.SECURITY and (is_sample or not _severity(rule, file.role))
+
+
+def _applies(rule: Rule, file: _File) -> bool:
+    return bool(_severity(rule, file.role)) or _is_aside(rule, file)
+
+
+def _match(
+    rule: Rule,
+    file: _File,
+    line: int,
+    line_end: int | None = None,
+    values: Mapping[str, str] | None = None,
+) -> _Match:
+    aside = None
+    if _is_aside(rule, file):
+        folder = file.path.rpartition("/")[0]
+        aside = file.aside or Aside(f"{folder}/" if folder else "", "configuration")
+    return _Match(rule, file.path, file.role, line, line_end, values=values or {}, aside=aside)
 
 
 def _severity(rule: Rule, role: Role) -> Severity | None:
@@ -528,14 +676,22 @@ def _multiline(pattern: str) -> re.Pattern[str]:
     return re.compile(pattern, re.MULTILINE)
 
 
-def _lines_of(check: TextCheck, lines: list[str]) -> Iterator[int]:
+def _lines_of(check: TextCheck, lines: list[str]) -> Iterator[tuple[int, str]]:
+    """The number of each line that fits, and what kind of token is in it."""
+
     for number, line in enumerate(lines, start=1):
-        found = (match[0] for match in re.finditer(check.line, line))
-        if not any(not (check.lacks and re.search(check.lacks, text)) for text in found):
+        found = [match[0] for match in re.finditer(check.line, line)]
+        if check.lacks:
+            found = [text for text in found if not re.search(check.lacks, text)]
+        if not found:
             continue
         following = lines[number][:_MAX_SHOWN] if number < len(lines) else ""
         if _fits(check.next_line, following):
-            yield number
+            named = [
+                next((n for p, n in SERVICES if t.startswith(p)), "a credential") for t in found
+            ]
+            # A key for web pages does not speak for a token next to it.
+            yield number, min(named, key=lambda name: name == PAGE_KEY)
 
 
 # --- Settings

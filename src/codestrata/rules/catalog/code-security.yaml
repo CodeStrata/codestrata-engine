@@ -3,6 +3,7 @@
 rules:
   - id: security.command-injection
     title: Shell command built at run time
+    surface: appendix
     category: security
     severity: high
     confidence: medium
@@ -33,6 +34,7 @@ rules:
 
   - id: security.code-injection
     title: Text run as code
+    surface: appendix
     category: security
     severity: high
     confidence: medium
@@ -61,6 +63,8 @@ rules:
 
   - id: security.sql-injection
     title: SQL statement put together from values
+    surface: appendix
+    label: "Pattern match: verify the data source"
     category: security
     severity: high
     confidence: medium
@@ -98,6 +102,7 @@ rules:
 
   - id: security.unsafe-deserialization
     title: Data that can create any object
+    surface: appendix
     category: security
     severity: high
     confidence: medium
@@ -124,6 +129,7 @@ rules:
 
   - id: security.weak-hash
     title: Hash that can be forged
+    surface: appendix
     category: security
     severity: low
     confidence: medium
@@ -155,6 +161,7 @@ rules:
 
   - id: security.weak-cipher
     title: Encryption that can be broken
+    surface: appendix
     category: security
     severity: high
     confidence: high
@@ -190,6 +197,17 @@ rules:
 
   - id: security.tls-disabled-in-code
     title: Certificates are not checked in code
+    surface: page1
+    page:
+      title: "Check certificates again"
+      why: "Without this check, someone between your app and the other server can read and change what they send, passwords included."
+      change:
+        - "Remove the setting that switches the check off"
+        - "For a private certificate authority, add its certificate to the client"
+        - "Test the connection"
+      done_when: "The connection works with the check switched on."
+      owner: "Someone on the network can read and change what your app sends."
+      who: agent_with_review
     category: security
     severity: high
     confidence: high
@@ -233,6 +251,7 @@ rules:
 
   - id: security.insecure-random
     title: Secret that can be guessed
+    surface: appendix
     category: security
     severity: medium
     confidence: medium
@@ -260,6 +279,8 @@ rules:
 
   - id: security.html-injection
     title: Text put into a page as HTML
+    surface: appendix
+    label: "Pattern match: verify the data source"
     category: security
     severity: medium
     confidence: medium
@@ -289,6 +310,7 @@ rules:
 
   - id: security.file-inclusion
     title: A visitor chooses the code file
+    surface: appendix
     category: security
     severity: critical
     confidence: high
@@ -302,6 +324,7 @@ rules:
 
   - id: security.path-traversal
     title: A visitor chooses the file
+    surface: appendix
     category: security
     severity: high
     confidence: medium
@@ -321,6 +344,7 @@ rules:
 
   - id: security.server-side-request
     title: A visitor chooses the address
+    surface: appendix
     category: security
     severity: high
     confidence: medium
@@ -340,6 +364,7 @@ rules:
 
   - id: security.open-redirect
     title: A visitor chooses where to go next
+    surface: appendix
     category: security
     severity: medium
     confidence: medium
@@ -359,6 +384,7 @@ rules:
 
   - id: security.insecure-temp-file
     title: Name of a temporary file that others can take
+    surface: appendix
     category: security
     severity: medium
     confidence: high
@@ -371,6 +397,7 @@ rules:
 
   - id: security.debug-server
     title: Web server starts in debug mode
+    surface: appendix
     category: security
     severity: high
     confidence: medium
@@ -384,6 +411,16 @@ rules:
 
   - id: security.xml-external-entities
     title: XML that can read files
+    surface: page1
+    page:
+      title: "Stop XML files from reading your files"
+      why: "A prepared XML file can make the server send its own files, or call addresses inside your network."
+      change:
+        - "Switch document types and external entities off in the parser"
+        - "Test with an XML file that has a document type"
+      done_when: "The parser refuses an XML file with a document type."
+      owner: "A prepared file from outside can make your server give away its own files."
+      who: agent_with_review
     category: security
     severity: high
     confidence: medium
@@ -412,6 +449,16 @@ rules:
 
   - id: security.unverified-jwt
     title: Token accepted without a check
+    surface: page1
+    page:
+      title: "Check the signature of sign-in tokens"
+      why: "Without this check, anyone can write a token that says they are another user."
+      change:
+        - "Check the signature with a fixed list of algorithms"
+        - "Test with a token that was changed by hand"
+      done_when: "The app refuses a token with a wrong signature."
+      owner: "Anyone could sign in as somebody else."
+      who: agent_with_review
     category: security
     severity: high
     confidence: high
@@ -431,6 +478,7 @@ rules:
 
   - id: security.credential-in-code
     title: Credential in the code
+    surface: appendix
     category: security
     severity: high
     confidence: medium
@@ -457,6 +505,7 @@ rules:
 
   - id: security.insecure-cookie
     title: Cookie without protection
+    surface: appendix
     category: security
     severity: medium
     confidence: medium
@@ -488,6 +537,7 @@ rules:
 
   - id: security.world-writable
     title: Everyone may change a file
+    surface: appendix
     category: security
     severity: medium
     confidence: high

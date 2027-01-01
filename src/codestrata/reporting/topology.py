@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 
 from codestrata.analysis.dead_code import RULES as DEAD_CODE
 from codestrata.analysis.health import RULES as HEALTH
-from codestrata.analysis.health import Band, average_health, band
+from codestrata.analysis.health import Band, average_health, band, code_read
 from codestrata.analysis.hotspots import Ranking, couplings, file_hotspots
 from codestrata.contracts import (
     DATASTORE_PREFIX,
@@ -407,10 +407,12 @@ def _summary(
         if not pair.is_linked
         and all(path in modules and modules[path]["linked"] for path in (pair.path_a, pair.path_b))
     ]
+    read = code_read(index)
     coverage = history_coverage(index)
     has_history = coverage is not Coverage.MISSING
     return {
-        "avgHealth": average_health(scores, lines),
+        "avgHealth": average_health(scores, lines) if read.is_enough else None,
+        "codeRead": read.text,
         "bandCounts": {name: bands[name] for name in (*(b.value for b in Band), "unknown")},
         "history": coverage.value,
         "hotspotAbove": _HOT_ABOVE,
@@ -443,6 +445,8 @@ def _observations(
     """What the summary does not say, in short sentences."""
 
     found = []
+    if text := code_read(index).text:
+        found.append(f"{text}.")
     everything = modules.values()
     scored = [module for module in everything if module["health"] is not None]
     if red := [module for module in scored if module["band"] == Band.RED]:

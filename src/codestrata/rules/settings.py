@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import islice
+from unicodedata import combining, normalize
 
 from codestrata.contracts import mask_secrets
 
@@ -46,11 +47,10 @@ class Setting:
     value: str
 
 
-# Values are for people here, and not for a program.
+# Written by a tool, with nothing in it that somebody sets. The limits count them. No other name of
+# a file or folder keeps its settings from being read (EN-38).
 SKIPPED_FILES = re.compile(
-    r"(?i)(?:^|[./_-])(?:example|sample|template|dist|tmpl)s?(?:[./_-]|$)"
-    r"|(?:^|/)(?:i18n|l10n|locales?|lang|languages|translations?|messages)(?:[/_.]|$)"
-    r"|(?:^|/)(?:package-lock|composer\.lock|npm-shrinkwrap|pnpm-lock|yarn\.lock|poetry\.lock)"
+    r"(?i)(?:^|/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml)$"
     r"|\.(?:lock|schema\.json|xsd|xlf|resx|ipynb|map|svg)$"
 )
 # Formats that often have everything in one line.
@@ -190,6 +190,12 @@ _BYPASS_WORDS = (
     "trust_all trustall insecure_skip skip_tls ssl_insecure tls_insecure skip_ssl "
     "allow_insecure trust_server"
 ).split()
+# `skipVerifySsl` and `disable_certificate_validation` say the opposite of `verify_ssl`.
+_OPPOSITES = frozenset("bypass disable disabled ignore insecure no skip".split())
+_CHECKS = frozenset(
+    "cert certificate certificates errors hostname validate validation verification verify".split()
+)
+_CERTIFICATES = frozenset("cert certificate certificates hostname https ssl tls".split())
 _HOSTNAME_WORDS = "hostname_verification verify_hostname hostname_verify check_hostname".split()
 _AUTHENTICATION_WORDS = (
     "authentication authentication_enabled auth_enabled enable_authentication enable_auth"
@@ -221,6 +227,30 @@ _DESIGN_KEY = re.compile(
     r"(?:^|_)(?:accent|background|border|colou?r|fill|font|foreground|shadow|spacing|surface)_token$"
 )
 _DESIGN_VALUE = re.compile(r"[a-z]{2,20}(?:[._-][a-z]{2,20}){0,4}[._-][0-9]{1,3}")
+# In translations, the key `password` has the word for it as its value. These are the words for a
+# password and for what a sign-in page says next to it, in many languages and without accents.
+_LABELS = frozenset(
+    "adgangskode clave contrasena contrasenya contrasinal credentials credenziali geheim geheimnis "
+    "geslo hasło haslo heslo jelszo kata katasandi kennwort kode lozinka lykilord losenord "
+    "matkhau motdepasse palavra parola paroli parole parool passcode passord passphrase password "
+    "passwort pasahitza salasana salasõna schluessel schlussel secret segredo segreto senha sifre "
+    "slaptazodis token wachtwoord zugangsdaten".split()
+)
+# `forgot_password: Vergessen` is the text of a button.
+_ACTION_KEY = re.compile(
+    r"^(?:change|choose|confirm|create|current|enter|forgot|forgotten|hide|invalid|lost|new|old|"
+    r"repeat|reset|set|show|wrong|your)_(?:[a-z]+_)*(?:password|passphrase|pwd|credentials?)$"
+)
+# `required|string|max:500` and `required,min=8` say what a value must look like.
+_VALIDATION = re.compile(
+    r"(?:nullable|optional|omitempty|required|sometimes|string|confirmed|bail|filled|present|"
+    r"unique|exists|alpha_num|min|max|size|between)(?:[:=][0-9]{1,6}(?:,[0-9]{1,6})?)?"
+    r"(?:[|,][a-z_]{2,30}(?:[:=](?:[0-9]{1,6}(?:,[0-9]{1,6})?|[a-z_]{1,40}))?){0,20}"
+)
+# The version of a package that has `credential` in its name.
+_VERSION = re.compile(
+    r"[\^~v=]{0,2}[0-9]{1,5}(?:\.(?:[0-9]{1,8}|x|\*)){1,3}(?:-(?:alpha|beta|canary|dev|next|pre|preview|rc)[0-9.]{0,9})?"
+)
 _PASSWORD_KEY = re.compile(r"(?i)passw|passphrase|pwd|credential")
 _PASSWORD_IN_VALUE = re.compile(r"(?i)(?:^|;)\s*(?:password|pwd)\s*=\s*([^;]+)")
 _PASSWORD_IN_URL = re.compile(r"^[a-z][a-z0-9+.:-]{1,40}://[^\s/:@]{0,200}:([^\s/@]{1,200})@")
@@ -245,6 +275,9 @@ def family(key: str) -> Family | None:
         return any(f"_{_VARIANT.sub('', joined)}".endswith(f"_{name}") for name in names)
 
     is_tls = "ssl" in words or "tls" in words
+    about = set(words)
+    if about & _OPPOSITES and about & _CHECKS and about & _CERTIFICATES:
+        return Family.TLS_BYPASS
     if has(_HOSTNAME_WORDS):
         return Family.HOSTNAME_VERIFICATION
     if has(_BYPASS_WORDS) or words[:1] == ["insecure"]:
@@ -292,6 +325,8 @@ def secret_kind(value: str, key: str = "") -> ValueKind | None:
     match = _PASSWORD_IN_VALUE.search(value) or _PASSWORD_IN_URL.match(value)
     if match:
         return value_kind(match[1])
+    if (is_label := _is_label(value, key)) is not False:
+        return None if is_label else ValueKind.PLACEHOLDER
     kind = value_kind(value)
     if kind is ValueKind.PLACEHOLDER:
         return kind
@@ -311,6 +346,31 @@ def secret_kind(value: str, key: str = "") -> ValueKind | None:
         r"[a-z][A-Z]", value
     )
     return None if is_word and key and not _PASSWORD_KEY.search(key) else kind
+
+
+def _is_label(value: str, key: str) -> bool | None:
+    """Whether a value is a text for people, a rule for a form or a version, in any language. None
+    when it could be a text or a password that a person chose, such as `Grüffelo`."""
+
+    if _VALIDATION.fullmatch(value) or _VERSION.fullmatch(value):
+        return True
+    # `Password!` is a common password, and `Passwort *` marks a field.
+    text = re.sub(r"(?:[:…]|\s\*)+$", "", value.strip()).strip()
+    if " " in text:
+        text = text.rstrip("*.!?").strip()
+    # Only a text for people starts with a capital letter or has letters beyond ASCII. In lower
+    # case, `password: geheim` can be a real one.
+    if not re.fullmatch(r"[^\W\d_]+(?:[ '’-][^\W\d_]+)*", text) or (
+        text.isascii() and not text[0].isupper()
+    ):
+        return False
+    plain = "".join(c for c in normalize("NFKD", text.lower()) if not combining(c))
+    if plain in _LABELS or " " in text or _ACTION_KEY.search("_".join(_words(key))):
+        return True
+    if text.isascii():
+        return False
+    # Nobody types a password for a server in another alphabet.
+    return None if re.search(r"[a-z]", plain) else True
 
 
 def is_credential(value: str) -> bool:

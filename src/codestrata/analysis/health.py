@@ -12,10 +12,11 @@ a script, count for hotspots but not here.
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Container, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from hashlib import sha256
 from itertools import chain
 
 from codestrata.analysis.clones import Clone, CloneResult, find_clones
@@ -26,6 +27,7 @@ from codestrata.contracts import (
     EvidenceClass,
     Finding,
     OriginTool,
+    ParseStatus,
     Role,
     Severity,
     SymbolKind,
@@ -37,6 +39,9 @@ from codestrata.ingest.metrics import CONSTRUCTORS
 RULES = "health/"
 RED_BELOW = 6.0
 GREEN_FROM = 9.5
+
+NOT_PROGRAMS = frozenset({"css", "html", "shell", "sql"})
+_EMPTY = sha256(b"").hexdigest()
 
 # A long function with many paths and deep nesting.
 BRAIN_METHOD_LINES = 65
@@ -149,6 +154,93 @@ def band(score: float) -> Band:
     if score < RED_BELOW:
         return Band.RED
     return Band.GREEN if score >= GREEN_FROM else Band.YELLOW
+
+
+@dataclass(frozen=True)
+class CodeRead:
+    """How much of the production code has a score. The rest is in a language without a grammar,
+    was not parsed completely, or is too large. The limits name what the walk refused."""
+
+    files: int
+    read_files: int
+    lines: int
+    read_lines: int
+    # Lines of each language that were not read.
+    unread: tuple[tuple[str, int], ...]
+    # Files whose lines nobody counted, for example because they are too large.
+    uncounted: tuple[str, ...]
+
+    @property
+    def percent(self) -> float | None:
+        """By lines, rounded down, so that 49.99 never looks like half. None without any code."""
+
+        if not self.files:
+            return None
+        return self.read_lines * 1000 // self.lines / 10 if self.lines else 0.0
+
+    @property
+    def is_enough(self) -> bool:
+        """At least half. A file without a count hides in the lines, so then the files count too."""
+
+        return (
+            self.read_lines > 0
+            and 2 * self.read_lines >= self.lines
+            and (not self.uncounted or 2 * self.read_files >= self.files)
+        )
+
+    @property
+    def status(self) -> str:
+        if not self.files:
+            return "no_production_code"
+        return "scored" if self.is_enough else "insufficient_coverage"
+
+    @property
+    def text(self) -> str | None:
+        """One sentence for people, or None when there is nothing to say."""
+
+        if not self.files or (self.read_lines == self.lines and not self.uncounted):
+            return None
+        percent = self.percent or 0
+        shown = "less than 1" if 0 < percent < 1 else str(int(percent))
+        shares = [(name, 100 * count / self.lines) for name, count in self.unread]
+        named = [f"{name}: {share:.0f}%" for name, share in shares if share > 5]
+        if not named and shares:
+            named = [f"{shares[0][0]}: {'under 1' if shares[0][1] < 1 else round(shares[0][1])}%"]
+        if self.uncounted:
+            count = len(self.uncounted)
+            named.append(f"{count} {'file' if count == 1 else 'files'} not counted")
+        if self.uncounted and 2 * self.read_lines >= self.lines and not self.is_enough:
+            # The share of the lines would say that all is well.
+            return (
+                f"We could read {self.read_files} of {self.files} code files ({', '.join(named)})"
+            )
+        return f"We could read {shown}% of your code ({', '.join(named)})"
+
+
+def code_read(index: Index) -> CodeRead:
+    """Markup, styles, queries and shell scripts are no programs here. Empty files do not count."""
+
+    rows = index.connection.execute(
+        "SELECT path, language, loc, parse_status, sha256 FROM files "
+        "WHERE role = 'prod' AND language IS NOT NULL ORDER BY path"
+    )
+    files = read_files = lines = read_lines = 0
+    unread: Counter[str] = Counter()
+    uncounted = []
+    for path, language, loc, status, digest in rows:
+        if language in NOT_PROGRAMS or (not loc and digest == _EMPTY):
+            continue
+        files += 1
+        lines += loc
+        if status == ParseStatus.OK and loc:
+            read_files += 1
+            read_lines += loc
+        elif loc:
+            unread[language] += loc
+        else:
+            uncounted.append(path)
+    ordered = tuple(sorted(unread.items(), key=lambda item: (-item[1], item[0])))
+    return CodeRead(files, read_files, lines, read_lines, ordered, tuple(uncounted))
 
 
 def average_health(scores: Mapping[str, float], lines: Mapping[str, int]) -> float | None:
